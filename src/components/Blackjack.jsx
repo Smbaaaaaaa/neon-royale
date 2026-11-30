@@ -3,13 +3,14 @@ import { useWallet } from '../context/Wallet.jsx'
 import { bjValue } from '../games/cards.js'
 import { sfx } from '../audio.js'
 import BetBar from './BetBar.jsx'
+import PotionPicker from './PotionPicker.jsx'
 import { useWin, tierOf } from './WinBanner.jsx'
 import Card from './Card.jsx'
 import TableDice from './TableDice.jsx'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 export default function Blackjack() {
   const { p, adjust, refresh, call } = useWallet()
-  const showWin = useWin()
+  const showWin = useWin(); const [potion, setPotion] = useState('')
   const [bet, setBet] = useState(10), [stake, setStake] = useState(0), [wait, setWait] = useState(false)
   const [g, setG] = useState({ phase: 'bet', player: [], dealer: [], msg: 'Wähle deinen Einsatz und teile aus.' })
   const fail = r => { setG(s => ({ ...s, msg: r.error })); setWait(false) }
@@ -28,7 +29,7 @@ export default function Blackjack() {
   const deal = async () => {
     if (wait || p.coins < bet) return
     sfx.unlock(); sfx.chip(); setWait(true)
-    const r = await call('bj_deal', { p_bet: bet }); if (r.error) return fail(r)
+    const r = await call('bj_deal', { p_bet: bet, p_potion: potion || null }); if (r.error) return fail(r)
     adjust(-bet); setStake(bet); r.done ? finish(r) : show(r)
   }
   const hit = async () => { if (wait) return; setWait(true); const r = await call('bj_hit'); if (r.error) return fail(r); r.done ? finish(r) : show(r) }
@@ -47,6 +48,7 @@ export default function Blackjack() {
           <div className="cards">{g.player.map((c, i) => <Card key={i + '' + c.r + c.s} c={c} i={i} />)}</div></div>
       </div></div>
       <BetBar bet={bet} setBet={setBet} disabled={!idle || wait} coins={p.coins} />
+        <PotionPicker potion={potion} setPotion={setPotion} />
       <div className="row center">
         {idle && <button className="btn" onClick={deal} disabled={wait || p.coins < bet}>{g.phase === 'done' ? 'Neue Runde' : 'Austeilen'}, {bet} RC</button>}
         {playing && <><button className="btn" onClick={hit} disabled={wait}>Karte</button><button className="btn ghost" onClick={stand} disabled={wait}>Bleiben</button>

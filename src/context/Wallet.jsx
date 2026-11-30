@@ -6,7 +6,7 @@ const DAILY = 1000, RESCUE = 10
 const today = () => new Date().toISOString().slice(0, 10)
 const shape = s => s?.profile ? {
   id: s.profile.id, name: s.profile.name, coins: Number(s.profile.coins), lastDaily: s.profile.last_daily, lastRescue: s.profile.last_rescue, lastBox: s.profile.last_box,
-  eq: s.profile.eq, inv: s.inventory || [], claims: s.claims || {}, peak: Number(s.profile.peak || 0), friendCode: s.profile.friend_code,
+  eq: s.profile.eq, inv: s.inventory || [], claims: s.claims || {}, peak: Number(s.profile.peak || 0), friendCode: s.profile.friend_code, potions: s.potions || {},
   stats: Object.fromEntries((s.stats || []).map(x => [x.game, { rounds: x.rounds, wins: x.wins, best: Number(x.best), won: Number(x.won || 0) }])),
 } : null
 
@@ -59,6 +59,6 @@ export function WalletProvider({ children }) {
   const claimDaily = () => act('claim_daily')
   const claimRescue = () => act('claim_rescue')
   return <Ctx.Provider value={{ p, ready, error, createGuest, refresh, adjust, buy, claimBonus, social, refreshSocial, quests, refreshQuests, equip, rename, claimDaily, claimRescue, DAILY, RESCUE,
-    call: play, playSlots: bet => play('play_slots', { p_bet: bet }), playRoulette: bets => play('play_roulette', { p_bets: bets }),
+    call: play, playSlots: (bet, potion) => play('play_slots', { p_bet: bet, p_potion: potion || null }), playRoulette: (bets, potion, key) => play('play_roulette', { p_bets: bets, p_potion: potion || null, p_pkey: potion ? key : null }),
     dailyReady: !!p && p.lastDaily !== today(), dailyBoxReady: !!p && p.lastBox !== today(), rescueReady: !!p && p.coins < 2 && p.lastRescue !== today() }}>{children}</Ctx.Provider>
 }

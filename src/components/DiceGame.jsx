@@ -2,20 +2,23 @@ import { useState } from 'react'
 import { useWallet } from '../context/Wallet.jsx'
 import { sfx } from '../audio.js'
 import BetBar from './BetBar.jsx'
+import PotionPicker from './PotionPicker.jsx'
+import { keyLabel } from '../games/potions.js'
+const DL = { low: 'Niedrig 2 bis 6', high: 'Hoch 8 bis 12', seven: 'Sieben', double: 'Pasch', even: 'Gerade Summe', odd: 'Ungerade Summe' }
 import TableDice, { Die } from './TableDice.jsx'
 import { useWin, tierOf } from './WinBanner.jsx'
 const FIELDS = [['low', 'Niedrig 2 bis 6', '×2,3'], ['seven', 'Sieben', '×5,8'], ['high', 'Hoch 8 bis 12', '×2,3'], ['double', 'Pasch', '×5,8'], ['even', 'Gerade Summe', '×1,92'], ['odd', 'Ungerade Summe', '×1,92']]
 const fmt = n => Number(n).toLocaleString('de-DE')
 export default function DiceGame() {
-  const { p, adjust, refresh, call } = useWallet(), showWin = useWin()
+  const { p, adjust, refresh, call } = useWallet(), showWin = useWin(), [potion, setPotion] = useState(''), [pkey, setPkey] = useState(null)
   const [chip, setChip] = useState(10), [bets, setBets] = useState({}), [last, setLast] = useState({}), [busy, setBusy] = useState(false)
   const [rolling, setRolling] = useState(false), [vals, setVals] = useState([3, 4]), [res, setRes] = useState(null), [err, setErr] = useState('')
   const total = Object.values(bets).reduce((a, b) => a + b, 0)
-  const place = k => { if (busy || total + chip > p.coins) return; sfx.chip(); setBets(b => ({ ...b, [k]: (b[k] || 0) + chip })) }
+  const place = k => { if (busy || total + chip > p.coins) return; sfx.chip(); setPkey(k); setBets(b => ({ ...b, [k]: (b[k] || 0) + chip })) }
   const roll = async () => {
     if (busy || total < 2 || total > p.coins) return
     sfx.unlock(); setBusy(true); setErr(''); setRes(null); setLast(bets); setRolling(true)
-    const stake = total, t0 = Date.now(), r = await call('play_dice', { p_bets: bets })
+    const stake = total, t0 = Date.now(), r = await call('play_dice', { p_bets: bets, p_potion: potion || null, p_pkey: pkey })
     if (r?.error) { setBusy(false); setRolling(false); setErr(r.error); return }
     adjust(-stake); const tick = setInterval(sfx.tick, 110)
     setTimeout(() => {
@@ -35,6 +38,7 @@ export default function DiceGame() {
         <div className="dfields">{FIELDS.map(([k, label, m]) => <button key={k} className="rout dfield" onClick={() => place(k)}><b>{label}</b><small>{m}</small><Chip k={k} /></button>)}</div>
       </div></div>
       <BetBar bet={chip} setBet={setChip} disabled={busy} coins={p.coins} label="Chipwert" />
+        <PotionPicker potion={potion} setPotion={setPotion} target={potion ? (pkey ? keyLabel(pkey, DL) : 'tippe ein Feld an') : null} />
       <div className="row center">
         <button className="btn" onClick={roll} disabled={busy || total < 2 || total > p.coins}>Würfeln, {fmt(total)} RC</button>
         <button className="btn ghost" onClick={() => setBets({})} disabled={busy || !total}>Löschen</button>

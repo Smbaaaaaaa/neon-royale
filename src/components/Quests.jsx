@@ -1,8 +1,9 @@
 import { useWallet } from '../context/Wallet.jsx'
 import { sfx } from '../audio.js'
+import { POTIONS } from '../games/potions.js'
 import { useWin } from './WinBanner.jsx'
 const PERIOD = { daily: 'Tägliche Quests', weekly: 'Wöchentliche Quests', monthly: 'Monatliche Quests' }
-const DIFF = { easy: 'Leicht', medium: 'Mittel', hard: 'Schwer' }
+const DIFF = { easy: 'Leicht', medium: 'Mittel', hard: 'Schwer', super: 'Super schwer' }
 const fmt = n => Number(n).toLocaleString('de-DE')
 function resetIn(period, pkey) {
   const d = new Date(pkey + 'T00:00:00Z'), next = period === 'daily' ? new Date(d.getTime() + 864e5) : period === 'weekly' ? new Date(d.getTime() + 7 * 864e5) : new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))
@@ -13,7 +14,7 @@ export default function Quests() {
   const claim = async q => {
     const r = await call('quest_claim', { p_id: q.id })
     if (r?.error) return alert(r.error)
-    sfx.win(q.diff === 'hard' ? 'jackpot' : q.diff === 'medium' ? 'big' : 'small'); showWin(Number(r), q.diff === 'hard' ? 'jackpot' : q.diff === 'medium' ? 'big' : 'small', 'QUEST GESCHAFFT')
+    sfx.win((q.diff === 'hard' || q.diff === 'super') ? 'jackpot' : q.diff === 'medium' ? 'big' : 'small'); showWin(Number(r.reward), (q.diff === 'hard' || q.diff === 'super') ? 'jackpot' : q.diff === 'medium' ? 'big' : 'small', 'QUEST GESCHAFFT')
     refreshQuests(); refresh()
   }
   return (
@@ -30,6 +31,7 @@ export default function Quests() {
                   <div className="qbar" role="progressbar" aria-valuemin="0" aria-valuemax={q.target} aria-valuenow={v}><i style={{ width: (v / Number(q.target)) * 100 + '%' }} /></div>
                   <small className="muted">{fmt(v)} von {fmt(q.target)}</small>
                   <span className="price">Belohnung: {fmt(q.reward)} RC</span>
+                  {q.potion && <span className="tag">+ {POTIONS[q.potion]?.name}</span>}
                   <button className="btn sm" disabled={!done || q.claimed} onClick={() => claim(q)}>{q.claimed ? 'Abgeholt ✓' : done ? 'Belohnung abholen' : 'Noch nicht geschafft'}</button>
                 </article>) })}</div></section>) })}
     </main>

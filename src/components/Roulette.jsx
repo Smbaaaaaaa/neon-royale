@@ -3,6 +3,8 @@ import { useWallet } from '../context/Wallet.jsx'
 import { rnd } from '../games/slotLogic.js'
 import { sfx } from '../audio.js'
 import BetBar from './BetBar.jsx'
+import PotionPicker from './PotionPicker.jsx'
+import { keyLabel } from '../games/potions.js'
 import TableDice from './TableDice.jsx'
 import { useWin, tierOf } from './WinBanner.jsx'
 const ORDER = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26]
@@ -16,12 +18,12 @@ const A = 360 / 37
 const pt = (deg, r) => [r * Math.sin(deg * Math.PI / 180), -r * Math.cos(deg * Math.PI / 180)]
 export default function Roulette({ room, onBet, onDone }) {
   const { p, adjust, refresh, playRoulette } = useWallet()
-  const showWin = useWin()
+  const showWin = useWin(); const [potion, setPotion] = useState(''); const [pkey, setPkey] = useState(null)
   const [chip, setChip] = useState(5), [bets, setBets] = useState({}), [last, setLast] = useState({})
   const [rot, setRot] = useState(0), [ball, setBall] = useState(0), [busy, setBusy] = useState(false), [res, setRes] = useState(null), [hist, setHist] = useState([])
   const total = Object.values(bets).reduce((a, b) => a + b, 0)
   const mine = !!room?.bets?.some(b => b.user_id === p.id), locked = !!room && (room.phase !== 'betting' || mine)
-  const place = k => { if (busy || locked || total + chip > p.coins) return; sfx.chip(); setBets(b => ({ ...b, [k]: (b[k] || 0) + chip })) }
+  const place = k => { if (busy || locked || total + chip > p.coins) return; sfx.chip(); setPkey(k); setBets(b => ({ ...b, [k]: (b[k] || 0) + chip })) }
   const animate = (n, pay, stake, done) => {
     const idx = ORDER.indexOf(n)
     setBusy(true); setRes(null)
@@ -36,7 +38,7 @@ export default function Roulette({ room, onBet, onDone }) {
   const spin = async () => {
     if (busy || !total || total > p.coins) return
     sfx.unlock(); setBusy(true); setRes(null); setLast(bets)
-    const stake = total, r = await playRoulette(bets)
+    const stake = total, r = await playRoulette(bets, potion || null, pkey)
     if (r.error) { setBusy(false); setRes({ err: r.error }); return }
     adjust(-stake); animate(r.n, Number(r.pay), stake)
   }
@@ -88,6 +90,7 @@ export default function Roulette({ room, onBet, onDone }) {
         <div className="outside">{OUT.map(o => <button key={o[0]} className="rout" onClick={() => place(o[0])}>{o[1]}<Chip k={o[0]} /></button>)}</div>
       </div></div>
       <BetBar bet={chip} setBet={setChip} disabled={busy} coins={p.coins} label="Chipwert" />
+        {!room && <PotionPicker potion={potion} setPotion={setPotion} target={potion ? (pkey ? keyLabel(pkey) : 'tippe ein Feld an') : null} />}
       <div className="row center">
         {room ? <button className="btn" onClick={placeRoom} disabled={busy || locked || !total || total > p.coins}>{mine ? 'Wetten abgegeben' : `Wetten abgeben, ${total} RC`}</button>
           : <button className="btn" onClick={spin} disabled={busy || !total || total > p.coins}>Drehen, {total} RC</button>}

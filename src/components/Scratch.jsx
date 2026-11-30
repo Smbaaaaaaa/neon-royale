@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from '../context/Wallet.jsx'
 import { sfx } from '../audio.js'
 import BetBar from './BetBar.jsx'
+import PotionPicker from './PotionPicker.jsx'
 import Coin from './Coin.jsx'
 import Logo from './Logo.jsx'
 import TableDice from './TableDice.jsx'
@@ -78,12 +79,12 @@ function Ticket({ t, onDone, onRemove }) {
 }
 
 export default function Scratch() {
-  const { p, adjust, refresh, call } = useWallet(); const showWin = useWin()
+  const { p, adjust, refresh, call } = useWallet(); const showWin = useWin(); const [potion, setPotion] = useState('')
   const [price, setPrice] = useState(10), [tickets, setTickets] = useState([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   useEffect(() => { call('scratch_list').then(r => { if (!r?.error) setTickets(r) }) }, [call])
   const buy = async () => {
     setBusy(true); setErr(''); sfx.unlock()
-    const r = await call('scratch_buy', { p_price: price }); setBusy(false)
+    const r = await call('scratch_buy', { p_price: price, p_potion: potion || null }); setBusy(false)
     if (r?.error) return setErr(r.error)
     adjust(-price); sfx.chip(); setTickets(l => [...l, r])
   }
@@ -102,6 +103,7 @@ export default function Scratch() {
         <div className="tickets">{tickets.map(t => <Ticket key={t.id} t={t} onDone={reveal} onRemove={id => setTickets(l => l.filter(x => x.id !== id))} />)}</div>
       </div></div>
       <BetBar bet={price} setBet={setPrice} disabled={busy} coins={p.coins} label="Preis des Loses" />
+        <PotionPicker potion={potion} setPotion={setPotion} />
       <div className="row center"><button className="btn" disabled={busy || p.coins < price} onClick={buy}>Los kaufen, {fmt(price)} RC</button></div>
       {err && <p className="muted center-t">{err}</p>}
       <div className="paylegend">{PAY.map(([s, m]) => <span key={s}><i className="lg"><Sym s={s} /></i>×{m}</span>)}</div>

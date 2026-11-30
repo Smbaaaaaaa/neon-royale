@@ -5,6 +5,7 @@ import { LINES, PAYS, spinGrid, evaluate, randSymbol, tier } from '../games/slot
 import { sfx, setVolume, setMuted, getAudio } from '../audio.js'
 import Coin from './Coin.jsx'
 import { Sym, SlotDefs } from './SlotSymbols.jsx'
+import PotionPicker from './PotionPicker.jsx'
 import Logo from './Logo.jsx'
 import { useWin } from './WinBanner.jsx'
 
@@ -61,7 +62,7 @@ function Falling({ box, delay }) {
 
 export default function Slots() {
   const { p, adjust, refresh, playSlots, claimRescue, rescueReady, RESCUE } = useWallet()
-  const showWin = useWin()
+  const showWin = useWin(); const [potion, setPotion] = useState('')
   const [spin, setSpin] = useState(Array.from({ length: 5 }, () => ({ id: 0, final: null })))
   const [busy, setBusy] = useState(false), [result, setResult] = useState(null), [burst, setBurst] = useState({ id: 0, n: 0 })
   const [pull, setPull] = useState(0), [drag, setDrag] = useState(false), [audio, setAudio] = useState(getAudio())
@@ -72,7 +73,7 @@ export default function Slots() {
   const doSpin = async () => {
     if (!canSpin) return
     sfx.unlock(); sfx.lever(); setBusy(true)
-    const r = await playSlots(bet)
+    const r = await playSlots(bet, potion || null)
     if (r.error) { setBusy(false); setResult({ err: r.error, total: 0, wins: [], tier: 'none' }); return }
     adjust(-bet)
     pending.current = { grid: r.grid, bet, wins: r.wins, total: Number(r.total) }
@@ -116,7 +117,8 @@ export default function Slots() {
                 points={LINES[w.line].map((r, i) => [i, r]).filter(([i]) => (w.dir === -1 ? i >= 5 - w.count : i < w.count)).map(([i, r]) => `${i + 0.5},${r + 0.5}`).join(' ')} />)}
             </svg>
           </div>
-          <div className="bets" role="group" aria-label="Einsatz wählen">{BETS.map(b => <button key={b} className={'bet' + (b === bet ? ' on' : '')} disabled={busy || b > p.coins} onClick={() => setBet(b)}>{b.toLocaleString('de-DE')}</button>)}
+          <PotionPicker potion={potion} setPotion={setPotion} />
+          <div className="bets" role="group" aria-label="Einsatz wählen">{BETS.map(b => <button key={b} className={'bet' + (b === bet ? ' on' : '')} disabled={busy || b > p.coins} onClick={() => setBet(b)}>{b >= 1e6 ? b / 1e6 + ' Mio' : b >= 1e5 ? b / 1e3 + ' Tsd' : b.toLocaleString('de-DE')}</button>)}
           <button className={'bet allin' + (bet === Math.min(p.coins, 2000000000) && !BETS.includes(bet) ? ' on' : '')} disabled={busy || p.coins < 2} onClick={() => setBet(Math.min(p.coins, 2000000000))} title="Alle RC setzen">All-in</button></div>
           <div className="panel">
             <div className="lcd"><small>Guthaben</small><b>{p.coins}</b></div>

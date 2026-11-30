@@ -46,7 +46,7 @@ function Lobby() {
     <main>
       <section className="hero">
         <div><div className="row"><Avatar size={64} /><h1>Willkommen, <NameFx name={p.name} fx={p.eq.namefx} /></h1></div>
-          <p>Wähle bei jedem Spiel deinen Einsatz von 2 bis 1.000 RC. Dein Gewinn wächst mit. Den Starter-Bonus findest du im Item-Shop.</p>
+          <p>Wähle bei jedem Spiel deinen Einsatz von 2 RC bis All-in. Dein Gewinn wächst mit. Den Starter-Bonus findest du im Item-Shop.</p>
           <div className="row">
             <Link to="/spiele/slots" className="btn" style={{ textDecoration: 'none' }}>Slot Machine spielen</Link>
             <button className="btn ghost" onClick={claimDaily} disabled={!dailyReady}>{dailyReady ? `Tagesbonus: ${DAILY} RC holen` : 'Tagesbonus abgeholt'}</button>

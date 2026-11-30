@@ -650,3 +650,16 @@ html[data-dice="obsidian"] .die .f::before,.diceprev[data-dice="obsidian"] .die 
 .quest.d-medium{border-top:2px solid #b4384c}.quest.d-hard{border-top:2px solid #c9a24a}.quest.d-easy{border-top:2px solid #6d6d74}
 .qbar{height:10px;border-radius:99px;background:#1a1a1e;border:1px solid #2a2a30;overflow:hidden}.qbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#fff);border-radius:99px;transition:width .4s}
 @media(prefers-reduced-motion:reduce){.tosser.toss,.die.rolling{animation:none}.flipcoin,.wheelsvg{transition-duration:.01s!important}}
+
+/* ---- Tränke, Super-Stufe, Profil löschen ---- */
+.potion{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:center;margin:.2rem 0}.potion select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:.3rem .5rem;font:inherit;max-width:100%}
+.qdiff.d-super{color:#f3f1ea;text-shadow:0 0 8px #ffffff55}.quest.d-super{border-top:2px solid #f3f1ea}
+.danger{margin-top:2rem}
+
+/* ---- Profilbild-Upgrade: Tiefe, Seltenheits-Glanz, Verzierungen an Rahmen ---- */
+.avatar{overflow:visible}
+.avatar svg.orn{position:absolute;left:-60%;top:-60%;width:220%;height:220%;border-radius:0;pointer-events:none;z-index:-1}
+.orn.spin{animation:turn 26s linear infinite}.orn.spin.slow{animation-duration:70s}
+.avatar::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;box-shadow:inset 0 0 10px #000b,inset 0 3px 4px #ffffff33;z-index:3}
+.avatar[data-rar=epic]{filter:drop-shadow(0 0 5px #b4384c88)}.avatar[data-rar=legendary]{filter:drop-shadow(0 0 7px #c9a24a99)}.avatar[data-rar=mythic]{filter:drop-shadow(0 0 9px #ffffff77)}
+@media(prefers-reduced-motion:reduce){.orn.spin{animation:none}}

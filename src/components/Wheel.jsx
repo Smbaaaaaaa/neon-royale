@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useWallet } from '../context/Wallet.jsx'
 import { sfx } from '../audio.js'
 import BetBar from './BetBar.jsx'
+import PotionPicker from './PotionPicker.jsx'
 import Cabinet from './Cabinet.jsx'
 import { useWin, tierOf } from './WinBanner.jsx'
 const MULTS = [0, 0.5, 0, 1, 0.5, 0, 1.5, 1, 0, 2.5, 0.5, 4], A = 30
@@ -9,12 +10,12 @@ const fmt = n => Number(n).toLocaleString('de-DE'), fm = m => String(m).replace(
 const pt = (deg, r) => [r * Math.sin(deg * Math.PI / 180), -r * Math.cos(deg * Math.PI / 180)]
 const fill = m => (m === 0 ? '#16161a' : m < 1 ? '#3a0c14' : m === 1 ? '#25252b' : m < 4 ? '#6a1a24' : '#c9a24a')
 export default function Wheel() {
-  const { p, adjust, refresh, call } = useWallet(), showWin = useWin()
+  const { p, adjust, refresh, call } = useWallet(), showWin = useWin(), [potion, setPotion] = useState('')
   const [bet, setBet] = useState(10), [busy, setBusy] = useState(false), [rot, setRot] = useState(0), [res, setRes] = useState(null), [err, setErr] = useState('')
   const spin = async () => {
     if (busy || p.coins < bet) return
     sfx.unlock(); setBusy(true); setErr(''); setRes(null)
-    const r = await call('play_wheel', { p_bet: bet })
+    const r = await call('play_wheel', { p_bet: bet, p_potion: potion || null })
     if (r?.error) { setBusy(false); setErr(r.error); return }
     adjust(-bet); sfx.chip()
     setRot(v => v + 1800 + ((((-r.seg * A - v) % 360) + 360) % 360))
@@ -29,6 +30,7 @@ export default function Wheel() {
     <main className="table-page"><h1>Glücksrad</h1>
       <Cabinet title="Glücksrad" deck={<>
         <BetBar bet={bet} setBet={setBet} disabled={busy} coins={p.coins} />
+        <PotionPicker potion={potion} setPotion={setPotion} />
         <button className="arc-btn" disabled={busy || p.coins < bet} onClick={spin}>Drehen, {fmt(bet)} RC</button></>}>
         <div className="wheelbox">
           <svg viewBox="-110 -110 220 220" className="wheelsvg" style={{ transform: `rotate(${rot}deg)`, transition: 'transform 4.5s cubic-bezier(.12,.6,.1,1)' }} aria-label="Glücksrad">

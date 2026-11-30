@@ -3,18 +3,19 @@ import { useWallet } from '../context/Wallet.jsx'
 import { POKER } from '../games/cards.js'
 import { sfx } from '../audio.js'
 import BetBar from './BetBar.jsx'
+import PotionPicker from './PotionPicker.jsx'
 import { useWin, tierOf } from './WinBanner.jsx'
 import Card from './Card.jsx'
 import TableDice from './TableDice.jsx'
 export default function VideoPoker() {
   const { p, adjust, refresh, call } = useWallet()
-  const showWin = useWin()
+  const showWin = useWin(); const [potion, setPotion] = useState('')
   const [bet, setBet] = useState(10), [wait, setWait] = useState(false), [err, setErr] = useState('')
   const [s, setS] = useState({ phase: 'bet', hand: [], held: [false, false, false, false, false], win: null, pay: 0, stake: 0 })
   const deal = async () => {
     if (wait || p.coins < bet) return
     sfx.unlock(); sfx.chip(); setWait(true); setErr('')
-    const r = await call('poker_deal', { p_bet: bet })
+    const r = await call('poker_deal', { p_bet: bet, p_potion: potion || null })
     setWait(false); if (r.error) return setErr(r.error)
     adjust(-bet); sfx.card(); setS({ phase: 'hold', hand: r.hand, held: [false, false, false, false, false], win: null, pay: 0, stake: bet })
   }
@@ -41,6 +42,7 @@ export default function VideoPoker() {
           : s.win ? `${POKER.find(r => r[0] === s.win)[1]}! +${s.pay - s.stake} RC` : 'Kein Gewinn.')}</p>
       </div></div>
       <BetBar bet={bet} setBet={setBet} disabled={!idle || wait} coins={p.coins} />
+        <PotionPicker potion={potion} setPotion={setPotion} />
       <div className="row center">
         {idle ? <button className="btn" onClick={deal} disabled={wait || p.coins < bet}>Austeilen, {bet} RC</button> : <button className="btn" onClick={draw} disabled={wait}>Ziehen</button>}
       </div>

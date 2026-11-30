@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useWallet } from '../context/Wallet.jsx'
 import { sfx } from '../audio.js'
 import BetBar from './BetBar.jsx'
+import PotionPicker from './PotionPicker.jsx'
 import Cabinet from './Cabinet.jsx'
 import { useWin, tierOf } from './WinBanner.jsx'
 const MULTS = [24, 6, 2.2, 1.3, 0.55, 0.3, 0.55, 1.3, 2.2, 6, 24]
@@ -9,14 +10,14 @@ const fmt = n => Number(n).toLocaleString('de-DE'), fm = m => String(m).replace(
 const DX = 12, DY = 22, TOP = 50
 const px = (k, s) => 150 + (2 * s - k) * DX, py = k => TOP + k * DY
 export default function Plinko() {
-  const { p, adjust, refresh, call } = useWallet(), showWin = useWin()
+  const { p, adjust, refresh, call } = useWallet(), showWin = useWin(), [potion, setPotion] = useState('')
   const [bet, setBet] = useState(10), [busy, setBusy] = useState(false), [ball, setBall] = useState(null), [hit, setHit] = useState(null), [res, setRes] = useState(null), [err, setErr] = useState('')
   const raf = useRef(0)
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
   const play = async () => {
     if (busy || p.coins < bet) return
     sfx.unlock(); setBusy(true); setErr(''); setHit(null); setRes(null)
-    const r = await call('play_plinko', { p_bet: bet })
+    const r = await call('play_plinko', { p_bet: bet, p_potion: potion || null })
     if (r?.error) { setBusy(false); setErr(r.error); return }
     adjust(-bet); sfx.chip()
     const pts = [[150, 16], [150, py(0) - 8]]; let s = 0
@@ -40,6 +41,7 @@ export default function Plinko() {
     <main className="table-page"><h1>Royal Plinko</h1>
       <Cabinet title="Royal Plinko" deck={<>
         <BetBar bet={bet} setBet={setBet} disabled={busy} coins={p.coins} />
+        <PotionPicker potion={potion} setPotion={setPotion} />
         <button className="arc-btn" disabled={busy || p.coins < bet} onClick={play}>Kugel werfen, {fmt(bet)} RC</button></>}>
         <svg viewBox="0 0 300 312" className="plinko" aria-label="Plinko-Feld">
           <defs><radialGradient id="plball" cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff3b0" /><stop offset="1" stopColor="#c9a24a" /></radialGradient></defs>

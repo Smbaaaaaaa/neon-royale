@@ -11,6 +11,7 @@ import Coin from './Coin.jsx'
 import { Die } from './TableDice.jsx'
 import { useWin } from './WinBanner.jsx'
 import FriendsPanel from './FriendsPanel.jsx'
+import { supabase } from '../supabase.js'
 const fmt = n => Number(n).toLocaleString('de-DE')
 const hash = s => { let h = 1779033703 ^ s.length; for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19) } return h >>> 0 }
 const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
@@ -39,6 +40,21 @@ function ProfileTable({ eq, seed }) {
   )
 }
 
+function DeleteAccount() {
+  const { p, call } = useWallet(), [open, setOpen] = useState(false), [name, setName] = useState(''), [err, setErr] = useState('')
+  const del = async () => {
+    const r = await call('delete_account'); if (r?.error) return setErr(r.error)
+    await supabase.auth.signOut(); localStorage.clear(); window.location.href = '/'
+  }
+  return (
+    <section className="danger"><h2 className="sec">Profil löschen</h2>
+      {!open ? <button className="btn ghost" onClick={() => setOpen(true)}>Mein Profil löschen …</button>
+        : <div className="tile"><p>Dein Profil, alle Items, Freunde, Chips an Tischen und alle Fortschritte werden <b>endgültig gelöscht</b>. Das lässt sich nicht rückgängig machen. Tippe zur Bestätigung deinen Namen ein: <b>{p.name}</b></p>
+          <div className="row"><input value={name} onChange={e => setName(e.target.value)} aria-label="Namen bestätigen" /><button className="btn" disabled={name.trim() !== p.name} onClick={del}>Endgültig löschen</button><button className="btn ghost" onClick={() => setOpen(false)}>Abbrechen</button></div>
+          {err && <p className="muted">{err}</p>}</div>}
+    </section>
+  )
+}
 export default function Profile() {
   const { id } = useParams(), nav = useNavigate(), { p, call, rename, social, refreshSocial } = useWallet(), showWin = useWin()
   const own = !id || id === p.id
@@ -81,6 +97,7 @@ export default function Profile() {
           return <tr key={g.id}><td>{g.name}</td><td>{s.rounds}</td><td>{s.wins}</td><td>{s.rounds ? Math.round(s.wins / s.rounds * 100) + ' %' : '–'}</td><td>{fmt(s.best)} RC</td></tr> })}
       </tbody></table>
       {own && <FriendsPanel />}
+      {own && <DeleteAccount />}
     </main>
   )
 }

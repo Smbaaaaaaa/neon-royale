@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useWallet } from '../context/Wallet.jsx'
 import { sfx } from '../audio.js'
 import BetBar from './BetBar.jsx'
+import PotionPicker from './PotionPicker.jsx'
 import Cabinet from './Cabinet.jsx'
 import Coin from './Coin.jsx'
 import { useWin, tierOf } from './WinBanner.jsx'
@@ -16,12 +17,12 @@ const Back = () => (
   </svg>
 )
 export default function CoinFlip() {
-  const { p, adjust, refresh, call } = useWallet(), showWin = useWin()
+  const { p, adjust, refresh, call } = useWallet(), showWin = useWin(), [potion, setPotion] = useState('')
   const [bet, setBet] = useState(10), [side, setSide] = useState('heads'), [busy, setBusy] = useState(false), [rot, setRot] = useState(0), [res, setRes] = useState(null), [err, setErr] = useState(''), [toss, setToss] = useState(false)
   const flip = async () => {
     if (busy || p.coins < bet) return
     sfx.unlock(); setBusy(true); setErr(''); setRes(null)
-    const r = await call('play_coin', { p_bet: bet, p_side: side })
+    const r = await call('play_coin', { p_bet: bet, p_side: side, p_potion: potion || null })
     if (r?.error) { setBusy(false); setErr(r.error); return }
     adjust(-bet); sfx.chip(); setToss(true)
     setRot(v => v + 1800 + ((((r.result === 'heads' ? 0 : 180) - (v % 360)) + 360) % 360))
@@ -36,6 +37,7 @@ export default function CoinFlip() {
       <Cabinet title="Münzwurf" deck={<>
         <div className="row center"><button className={'bet' + (side === 'heads' ? ' on' : '')} disabled={busy} onClick={() => setSide('heads')}>Kopf (Krone)</button><button className={'bet' + (side === 'tails' ? ' on' : '')} disabled={busy} onClick={() => setSide('tails')}>Zahl (RC)</button></div>
         <BetBar bet={bet} setBet={setBet} disabled={busy} coins={p.coins} />
+        <PotionPicker potion={potion} setPotion={setPotion} />
         <button className="arc-btn" disabled={busy || p.coins < bet} onClick={flip}>Werfen, {fmt(bet)} RC</button></>}>
         <div className={'tosser' + (toss ? ' toss' : '')}><div className="flipcoin" style={{ transform: `rotateY(${rot}deg)` }}>
           <div className="fc-face"><Coin size={150} /></div><div className="fc-face fc-back"><Back /></div></div></div>

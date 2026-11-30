@@ -3,6 +3,7 @@ import { useWallet } from '../context/Wallet.jsx'
 import { ITEMS, TYPES, RAR, RARITY, ACCENTS } from '../games/items.js'
 import { games } from '../games/registry.js'
 import { sfx } from '../audio.js'
+import { POTIONS } from '../games/potions.js'
 import Coin from './Coin.jsx'
 import Avatar from './Avatar.jsx'
 import NameFx from './NameFx.jsx'
@@ -26,8 +27,8 @@ function Preview({ it }) {
 const Price = ({ n }) => <span className="price"><Coin size={18} />{fmt(n)}</span>
 const Badge = ({ r }) => <span className={'rar r-' + r}>{RAR[r]}</span>
 const BOXES = {
-  normal: { title: 'Mystery Box', cost: 2500, odds: [['common', 55], ['rare', 28], ['epic', 11], ['legendary', 5], ['mythic', 1]], desc: 'Ein zufälliges Item aus allen Kategorien. Die Toxic Collection ist nicht enthalten.' },
-  toxic: { title: 'Toxic Box', cost: 20000, odds: [['epic', 60], ['legendary', 28], ['mythic', 12]], desc: 'Nur Items der Toxic Collection: die Horror-Clown-Profilbilder und die mythischen Designs.', toxic: true },
+  normal: { title: 'Mystery Box', cost: 2500000, odds: [['common', 55], ['rare', 28], ['epic', 11], ['legendary', 5], ['mythic', 1]], desc: 'Ein zufälliges Item aus allen Kategorien. Die Toxic Collection ist nicht enthalten.' },
+  toxic: { title: 'Toxic Box', cost: 20000000, odds: [['epic', 60], ['legendary', 28], ['mythic', 12]], desc: 'Nur Items der Toxic Collection: die Horror-Clown-Profilbilder und die mythischen Designs.', toxic: true },
 }
 const RC = { common: '#8a8a92', rare: '#c9ccd2', epic: '#b4384c', legendary: '#c9a24a', mythic: '#f3f1ea' }
 const CHARGE = { common: 2200, rare: 2600, epic: 3200, legendary: 4000, mythic: 5000 }
@@ -129,6 +130,8 @@ export function Inventory() {
   const { p, equip } = useWallet()
   return (
     <main><h1>Inventar</h1>
+      {Object.entries(p.potions || {}).filter(([, q]) => q > 0).length > 0 && <section><h2 className="sec">Tränke</h2><div className="grid">{Object.entries(p.potions).filter(([, q]) => q > 0).map(([k, q]) =>
+        <div key={k} className="tile eqtile"><b>{POTIONS[k]?.name || k}</b><span className="tag">{q}×</span><small className="muted">{POTIONS[k]?.hint} Wähle ihn im Spiel unter dem Einsatz aus.</small></div>)}</div></section>}
       {Object.entries(TYPES).map(([t, label]) => {
         const mine = sorted(ITEMS.filter(i => i.type === t && (i.default || p.inv.includes(i.id))))
         return (
