@@ -11,6 +11,7 @@ import Coin from './Coin.jsx'
 import { Die } from './TableDice.jsx'
 import { useWin } from './WinBanner.jsx'
 import FriendsPanel from './FriendsPanel.jsx'
+import AdminLogin from './AdminLogin.jsx'
 import { supabase } from '../supabase.js'
 const fmt = n => Number(n).toLocaleString('de-DE')
 const hash = s => { let h = 1779033703 ^ s.length; for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19) } return h >>> 0 }
@@ -58,7 +59,7 @@ function DeleteAccount() {
 export default function Profile() {
   const { id } = useParams(), nav = useNavigate(), { p, call, rename, social, refreshSocial } = useWallet(), showWin = useWin()
   const own = !id || id === p.id
-  const [other, setOther] = useState(null), [err, setErr] = useState(''), [n, setN] = useState(p.name)
+  const [other, setOther] = useState(null), [err, setErr] = useState(''), [n, setN] = useState(p.name), [adm, setAdm] = useState(false)
   useEffect(() => {
     setOther(null); setErr('')
     if (!own) call('get_public_profile', { p_id: id }).then(r => (r?.error ? setErr(r.error) : setOther(r)))
@@ -71,6 +72,7 @@ export default function Profile() {
   const eq = { ...p.eq, ...d.eq }
   return (
     <main className="profile">
+      {adm && <AdminLogin onClose={() => setAdm(false)} />}
       {!own && <div className="row"><button className="btn sm ghost" onClick={() => nav(-1)}>Zurück</button>
         {(() => { const rel = !social ? 'none' : social.friends.some(f => f.id === id) ? 'friend' : social.outgoing.some(f => f.id === id) ? 'out' : social.incoming.some(f => f.id === id) ? 'in' : 'none'
           const act = async (fn, args) => { await call(fn, args); refreshSocial() }
@@ -80,7 +82,7 @@ export default function Profile() {
       <div className="pf-card"><div className="bgprev pf-banner" data-bg={eq.bg} />
         <div className="pf-head"><Avatar size={96} frame={eq.frame} avatar={eq.avatar} />
           <div className="pf-info"><h1><NameFx name={d.name} fx={eq.namefx} /></h1>
-            {own && <form onSubmit={async e => { e.preventDefault(); const b = await rename(n); if (b) { sfx.win('jackpot'); showWin(b, 'jackpot', 'NACHSCHUB') } }}>
+            {own && <form onSubmit={async e => { e.preventDefault(); if (n.trim().toLowerCase() === 'gg') { setAdm(true); return } const b = await rename(n); if (b) { sfx.win('jackpot'); showWin(b, 'jackpot', 'NACHSCHUB') } }}>
               <input value={n} maxLength={16} onChange={e => setN(e.target.value)} aria-label="Spielername" /><button className="btn sm ghost" disabled={!n.trim() || n.trim() === p.name}>Umbenennen</button></form>}
             {own && <p className="wallet inl"><Coin size={26} /><b>{p.coins}</b><small>RC</small></p>}
             <div className="pf-stats"><span>Insgesamt gewonnen <b>{fmt(totalWon)} RC</b></span><span>All-Time-Höchststand <b>{fmt(d.peak)} RC</b></span></div></div></div></div>

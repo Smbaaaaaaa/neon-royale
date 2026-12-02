@@ -6,7 +6,7 @@ const DAILY = 1000, RESCUE = 10
 const today = () => new Date().toISOString().slice(0, 10)
 const shape = s => s?.profile ? {
   id: s.profile.id, name: s.profile.name, coins: Number(s.profile.coins), lastDaily: s.profile.last_daily, lastRescue: s.profile.last_rescue, lastBox: s.profile.last_box,
-  eq: s.profile.eq, inv: s.inventory || [], claims: s.claims || {}, peak: Number(s.profile.peak || 0), friendCode: s.profile.friend_code, potions: s.potions || {},
+  eq: s.profile.eq, inv: s.inventory || [], claims: s.claims || {}, peak: Number(s.profile.peak || 0), friendCode: s.profile.friend_code, potions: s.potions || {}, isAdmin: !!s.profile.is_admin, banned: !!s.profile.banned, banReason: s.profile.ban_reason,
   stats: Object.fromEntries((s.stats || []).map(x => [x.game, { rounds: x.rounds, wins: x.wins, best: Number(x.best), won: Number(x.won || 0) }])),
 } : null
 
@@ -29,6 +29,9 @@ export function WalletProvider({ children }) {
   const [quests, setQuests] = useState(null)
   const refreshQuests = useCallback(async () => { const { data, error } = await supabase.rpc('quest_list'); if (!error) setQuests(data) }, [])
   useEffect(() => { if (p?.id) refreshQuests() }, [p?.id, p?.coins, refreshQuests])
+  const [events, setEvents] = useState([])
+  const refreshEvents = useCallback(async () => { const { data, error } = await supabase.rpc('events_active'); if (!error) setEvents(data || []) }, [])
+  useEffect(() => { if (!p?.id) return; refreshEvents(); const t = setInterval(refreshEvents, 20000); return () => clearInterval(t) }, [p?.id, refreshEvents])
   // Ruft eine Server-Funktion auf und lädt danach den Zustand neu
   const act = async (fn, args) => {
     const { data, error } = await supabase.rpc(fn, args)
@@ -58,7 +61,7 @@ export function WalletProvider({ children }) {
   const rename = async n => { const r = await act('rename_profile', { p_name: n }); return r.error ? 0 : Number(r.data) }
   const claimDaily = () => act('claim_daily')
   const claimRescue = () => act('claim_rescue')
-  return <Ctx.Provider value={{ p, ready, error, createGuest, refresh, adjust, buy, claimBonus, social, refreshSocial, quests, refreshQuests, equip, rename, claimDaily, claimRescue, DAILY, RESCUE,
+  return <Ctx.Provider value={{ p, ready, error, createGuest, refresh, adjust, buy, claimBonus, social, refreshSocial, quests, refreshQuests, events, refreshEvents, equip, rename, claimDaily, claimRescue, DAILY, RESCUE,
     call: play, playSlots: (bet, potion) => play('play_slots', { p_bet: bet, p_potion: potion || null }), playRoulette: (bets, potion, key) => play('play_roulette', { p_bets: bets, p_potion: potion || null, p_pkey: potion ? key : null }),
     dailyReady: !!p && p.lastDaily !== today(), dailyBoxReady: !!p && p.lastBox !== today(), rescueReady: !!p && p.coins < 2 && p.lastRescue !== today() }}>{children}</Ctx.Provider>
 }

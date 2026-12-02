@@ -23,6 +23,11 @@ import Wheel from './components/Wheel.jsx'
 import CoinFlip from './components/CoinFlip.jsx'
 import DiceGame from './components/DiceGame.jsx'
 import Quests from './components/Quests.jsx'
+import Mini from './components/Mini.jsx'
+import Advent from './components/Advent.jsx'
+import AdminPanel from './components/AdminPanel.jsx'
+import EventBanners from './components/EventBanners.jsx'
+import { supabase } from './supabase.js'
 
 function Welcome() {
   const { createGuest, error } = useWallet(); const [n, setN] = useState(''), [busy, setBusy] = useState(false)
@@ -54,6 +59,7 @@ function Lobby() {
           </div></div>
         <Coin size={180} spin />
       </section>
+      <EventBanners />
       <GameGrid />
     </main>
   )
@@ -61,11 +67,16 @@ function Lobby() {
 const Maint = ({ title }) => <main><h1>{title}</h1><p className="muted">Wird gerade auf den Server umgestellt, damit niemand schummeln kann. Kommt im nächsten Schritt zurück.</p></main>
 const Soon = ({ title, phase }) => <main><h1>{title}</h1><p className="muted">Dieser Bereich wird in Phase {phase} umgesetzt.</p></main>
 
+function Banned() {
+  const { p } = useWallet()
+  return <main className="welcome"><h1>Konto gesperrt</h1><p>{p.banReason || 'Dein Konto wurde gesperrt.'}</p><button className="btn" onClick={async () => { await supabase.auth.signOut(); localStorage.clear(); window.location.href = '/' }}>Abmelden</button></main>
+}
 export default function App() {
   const { p, ready } = useWallet()
   useEffect(() => { if (p) applyTheme(p.eq) }, [p?.eq?.bg, p?.eq?.accent, p?.eq?.felt, p?.eq?.chip, p?.eq?.dice, p?.eq?.anim])
   if (!ready) return <main className="welcome"><Coin size={90} spin /></main>
   if (!p) return <Welcome />
+  if (p.banned) return <Banned />
   return (<>
     <Nav />
     <Routes>
@@ -81,6 +92,9 @@ export default function App() {
       <Route path="/spiele/muenzwurf" element={<Entrance key="coin"><CoinFlip /></Entrance>} />
       <Route path="/spiele/wuerfeltisch" element={<Entrance key="dice"><DiceGame /></Entrance>} />
       <Route path="/quests" element={<Quests />} />
+      <Route path="/mini" element={<Mini />} />
+      <Route path="/advent" element={<Advent />} />
+      <Route path="/admin" element={<AdminPanel />} />
       <Route path="/shop" element={<Shop />} />
       <Route path="/inventar" element={<Inventory />} />
       <Route path="/multiplayer" element={<Multiplayer />} />

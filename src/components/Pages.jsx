@@ -27,7 +27,7 @@ function Preview({ it }) {
 const Price = ({ n }) => <span className="price"><Coin size={18} />{fmt(n)}</span>
 const Badge = ({ r }) => <span className={'rar r-' + r}>{RAR[r]}</span>
 const BOXES = {
-  normal: { title: 'Mystery Box', cost: 2500000, odds: [['common', 55], ['rare', 28], ['epic', 11], ['legendary', 5], ['mythic', 1]], desc: 'Ein zufälliges Item aus allen Kategorien. Die Toxic Collection ist nicht enthalten.' },
+  normal: { title: 'Mystery Box', cost: 25000, odds: [['common', 55], ['rare', 28], ['epic', 11], ['legendary', 5], ['mythic', 1]], desc: 'Ein zufälliges Item aus allen Kategorien. Die Toxic Collection ist nicht enthalten.' },
   toxic: { title: 'Toxic Box', cost: 20000000, odds: [['epic', 60], ['legendary', 28], ['mythic', 12]], desc: 'Nur Items der Toxic Collection: die Horror-Clown-Profilbilder und die mythischen Designs.', toxic: true },
 }
 const RC = { common: '#8a8a92', rare: '#c9ccd2', epic: '#b4384c', legendary: '#c9a24a', mythic: '#f3f1ea' }

@@ -4,7 +4,7 @@ import Coin from './Coin.jsx'
 import Logo from './Logo.jsx'
 import SoundControl from './SoundControl.jsx'
 export const routes = [
-  ['/', 'Lobby'], ['/spiele', 'Spiele'], ['/quests', 'Quests'], ['/shop', 'Item-Shop'], ['/inventar', 'Inventar'],
+  ['/', 'Lobby'], ['/spiele', 'Spiele'], ['/quests', 'Quests'], ['/mini', 'Mini-Spiele'], ['/advent', 'Advent'], ['/shop', 'Item-Shop'], ['/inventar', 'Inventar'],
   ['/multiplayer', 'Multiplayer'], ['/rangliste', 'Rangliste'], ['/profil', 'Profil'],
 ]
 export default function Nav() {
@@ -14,7 +14,7 @@ export default function Nav() {
     <header className="nav">
       <NavLink to="/" className="logo"><Logo /></NavLink>
       <nav aria-label="Hauptnavigation">
-        {routes.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}{badge(to)}</NavLink>)}
+        {(p?.isAdmin ? [...routes, ['/admin', 'Admin']] : routes).map(([to, label]) => <NavLink key={to} to={to} end={to === '/'}>{label}{badge(to)}</NavLink>)}
       </nav>
       <SoundControl />
       {p && <div className="wallet" title="Royal Coins, reine Spielwährung ohne Echtgeldwert">
