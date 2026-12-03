@@ -43,7 +43,7 @@ const BoxSvg = ({ toxic, cls, style }) => (
   </svg>
 )
 function MysteryBox({ kind }) {
-  const cfg = BOXES[kind], { p, call, refresh, dailyBoxReady, equip } = useWallet(), [st, setSt] = useState(null), timers = useRef([])
+  const cfg0 = BOXES[kind], { p, call, refresh, dailyBoxReady, equip, events } = useWallet(), bm = Math.max(1, ...(events || []).filter(e => e.kind === 'box').map(e => e.mult)), cfg = { ...cfg0, cost: Math.floor(cfg0.cost / bm) }, [st, setSt] = useState(null), timers = useRef([])
   const later = (fn, ms) => timers.current.push(setTimeout(fn, ms))
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   const close = () => { timers.current.forEach(clearTimeout); timers.current = []; setSt(null) }
@@ -67,7 +67,7 @@ function MysteryBox({ kind }) {
       <BoxSvg toxic={cfg.toxic} cls="mbox-ico" />
       <div><h2>{cfg.title}</h2><p>{cfg.desc} Chancen: {cfg.odds.map(([r, c]) => `${RAR[r]} ${c} %`).join(', ')}. Besitzt du alles einer Stufe, bekommst du 30 % des Preises zurück.</p></div>
       {!cfg.toxic && <button className="btn ghost" disabled={!dailyBoxReady || !!st} onClick={() => open(true)}>{dailyBoxReady ? 'Gratis-Box (täglich)' : 'Gratis-Box abgeholt'}</button>}
-      <button className="btn" disabled={p.coins < cfg.cost || !!st} onClick={() => open()}>Öffnen, {fmt(cfg.cost)} RC</button>
+      <button className="btn" disabled={p.coins < cfg.cost || !!st} onClick={() => open()}>Öffnen, {fmt(cfg.cost)} RC{bm > 1 ? ' (Event)' : ''}</button>
       {st && <div className={'mbox-overlay' + (st.phase === 'burst' && ['epic', 'legendary', 'mythic'].includes(rar) ? ' mquake' : '')} style={{ '--rc': color }} role="dialog" aria-label={cfg.title}>
         {(st.phase === 'burst' || st.phase === 'reveal') && <><div className="mrays" />{st.phase === 'burst' && <div className="mflash" />}{st.sp.map((sp, k) => <i key={k} className="msp" style={sp} />)}</>}
         {(charging || st.phase === 'burst') && <BoxSvg toxic={cfg.toxic} cls={'mbox-big ' + (charging ? 'shake' + st.amp : 'opened')} style={{ filter: `drop-shadow(0 0 ${charging ? 14 + st.amp * 14 : 56}px ${color})` }} />}

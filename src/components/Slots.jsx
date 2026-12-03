@@ -119,7 +119,7 @@ export default function Slots() {
           </div>
           <PotionPicker potion={potion} setPotion={setPotion} />
           <div className="bets" role="group" aria-label="Einsatz wählen">{BETS.map(b => <button key={b} className={'bet' + (b === bet ? ' on' : '')} disabled={busy || b > p.coins} onClick={() => setBet(b)}>{b >= 1e6 ? b / 1e6 + ' Mio' : b >= 1e5 ? b / 1e3 + ' Tsd' : b.toLocaleString('de-DE')}</button>)}
-          <button className={'bet allin' + (bet === Math.min(p.coins, 2000000000) && !BETS.includes(bet) ? ' on' : '')} disabled={busy || p.coins < 2} onClick={() => setBet(Math.min(p.coins, 2000000000))} title="Alle RC setzen">All-in</button></div>
+          <button className={'bet allin' + (bet === Math.min(p.coins, 1000000000000000) && !BETS.includes(bet) ? ' on' : '')} disabled={busy || p.coins < 2} onClick={() => setBet(Math.min(p.coins, 1000000000000000))} title="Alle RC setzen">All-in</button></div>
           <div className="panel">
             <div className="lcd"><small>Guthaben</small><b>{p.coins}</b></div>
             <button className="spin-btn" onClick={() => { setPull(1); setTimeout(() => setPull(0), 180); doSpin() }} disabled={!canSpin}>

@@ -1,6 +1,6 @@
 import { BETS } from '../games/registry.js'
 import { sfx } from '../audio.js'
-const CAP = 2000000000
+const CAP = 1000000000000000
 const short = b => (b >= 1e6 ? b / 1e6 + ' Mio' : b >= 1e5 ? b / 1e3 + ' Tsd' : b.toLocaleString('de-DE'))
 // Einsatzauswahl mit festen Stufen und All-in (alle RC setzen)
 export default function BetBar({ bet, setBet, disabled, coins, label = 'Einsatz', allin = true }) {

@@ -46,7 +46,9 @@ const GameGrid = () => <section className="grid">{games.map(g => (
   <Link key={g.id} to={g.path} className={'tile link' + (g.featured ? ' big' : '')}><h2>{g.name}</h2><p>{g.blurb}</p><span className="tag">Jetzt spielen</span></Link>))}</section>
 
 function Lobby() {
-  const { p, claimDaily, dailyReady, DAILY, claimRescue, rescueReady, RESCUE } = useWallet()
+  const { p, claimDaily, dailyReady, DAILY, claimRescue, rescueReady, RESCUE, call } = useWallet(), [advOpen, setAdvOpen] = useState(false), [adv, setAdv] = useState(null)
+  useEffect(() => { call('advent_state').then(r => { if (!r?.error) setAdv(r) }) }, [call])
+  const waiting = adv && adv.month === 12 ? Array.from({ length: Math.min(adv.day, 24) }, (_, i) => i + 1).filter(d => !adv.opened.includes(d)).length : 0
   return (
     <main>
       <section className="hero">
@@ -60,6 +62,8 @@ function Lobby() {
         <Coin size={180} spin />
       </section>
       <EventBanners />
+      <button className="advent-card" onClick={() => setAdvOpen(true)}><span className="adv-ico" aria-hidden="true">🎄</span><span className="adv-txt"><b>Adventskalender</b><small>{!adv ? 'Lade …' : adv.month !== 12 ? 'Öffnet am 1. Dezember' : waiting > 0 ? (waiting === 1 ? 'Ein Türchen wartet auf dich' : `${waiting} Türchen warten auf dich`) : 'Alle Türchen bis heute geöffnet'}</small></span>{waiting > 0 && <span className="adv-badge">{waiting}</span>}<span className="adv-go">Öffnen</span></button>
+      {advOpen && <Advent modal onClose={() => setAdvOpen(false)} onChange={setAdv} />}
       <GameGrid />
     </main>
   )
