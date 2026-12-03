@@ -1,3 +1,4 @@
+import { GAME_NAMES as GN } from '../arcade/registry.js'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useWallet } from '../context/Wallet.jsx'
@@ -5,7 +6,6 @@ import { POTIONS } from '../games/potions.js'
 import { sfx } from '../audio.js'
 import { useWin } from './WinBanner.jsx'
 const fmt = n => Number(n).toLocaleString('de-DE')
-const GN = { catch: 'Münzregen', memory: 'Royal Memory', timing: 'Timing-Meister' }
 const EVTXT = { boost: e => `${e.game ? GN[e.game] : 'Mini-Spiele'} zahlen ${e.mult}-fach`, daily: e => `Täglicher Bonus ${e.mult}-fach`, quest: e => `Quest-Belohnungen ${e.mult}-fach`, box: e => (e.mult === 2 ? 'Mystery Boxen zum halben Preis' : `Mystery Boxen ${e.mult}-mal günstiger`) }
 const EVLINK = { boost: '/mini', daily: '/', quest: '/quests', box: '/shop' }
 const EVBTN = { boost: 'Zu den Mini-Spielen', daily: 'Zur Lobby', quest: 'Zu den Quests', box: 'Zum Shop' }

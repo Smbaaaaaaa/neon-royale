@@ -23,7 +23,7 @@ import Wheel from './components/Wheel.jsx'
 import CoinFlip from './components/CoinFlip.jsx'
 import DiceGame from './components/DiceGame.jsx'
 import Quests from './components/Quests.jsx'
-import Mini from './components/Mini.jsx'
+import Arcade from './arcade/Arcade.jsx'
 import Advent from './components/Advent.jsx'
 import AdminPanel from './components/AdminPanel.jsx'
 import EventBanners from './components/EventBanners.jsx'
@@ -96,7 +96,7 @@ export default function App() {
       <Route path="/spiele/muenzwurf" element={<Entrance key="coin"><CoinFlip /></Entrance>} />
       <Route path="/spiele/wuerfeltisch" element={<Entrance key="dice"><DiceGame /></Entrance>} />
       <Route path="/quests" element={<Quests />} />
-      <Route path="/mini" element={<Mini />} />
+      <Route path="/mini" element={<Arcade />} />
       <Route path="/advent" element={<Advent />} />
       <Route path="/admin" element={<AdminPanel />} />
       <Route path="/shop" element={<Shop />} />

@@ -1,7 +1,7 @@
+import { GAME_NAMES as GN } from '../arcade/registry.js'
 import { useEffect, useState } from 'react'
 import { useWallet } from '../context/Wallet.jsx'
 import { POTIONS } from '../games/potions.js'
-const GN = { catch: 'Münzregen', memory: 'Royal Memory', timing: 'Timing-Meister' }
 // Vorlagen für Events (kind: boost = Mini-Spiele, daily = Tagesbonus, quest = Quests, box = Boxen billiger) und Geschenke
 const PRESETS = [
   { group: 'Mini-Spiele', items: [
