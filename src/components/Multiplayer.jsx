@@ -6,6 +6,7 @@ import PokerRoom from './PokerRoom.jsx'
 import HoldemRoom from './HoldemRoom.jsx'
 import NameFx from './NameFx.jsx'
 import Avatar from './Avatar.jsx'
+import RoomChat from '../chat/RoomChat.jsx'
 function InviteBox({ code }) {
   const { social, call } = useWallet(), [sent, setSent] = useState({}), friends = social?.friends || []
   if (!friends.length) return null
@@ -86,6 +87,7 @@ export default function Multiplayer() {
           {room.payouts.map(x => <tr key={x.user_id} className={Number(x.pay) > Number(x.stake) ? 'me' : ''}><td>{x.name}</td><td>{x.stake} RC</td><td>{x.pay} RC</td></tr>)}</tbody></table>}
       </>}
       {err && <p className="muted center-t">{err}</p>}
+      <RoomChat code={code} />
     </main>
   )
 }

@@ -4,6 +4,8 @@ import { applyTheme } from './theme.js'
 import { useWallet } from './context/Wallet.jsx'
 import { games } from './games/registry.js'
 import Nav from './components/Nav.jsx'
+import Messages from './chat/Messages.jsx'
+import DmWatcher from './chat/DmWatcher.jsx'
 import Coin from './components/Coin.jsx'
 import Avatar from './components/Avatar.jsx'
 import Logo from './components/Logo.jsx'
@@ -83,6 +85,7 @@ export default function App() {
   if (p.banned) return <Banned />
   return (<>
     <Nav />
+    <DmWatcher />
     <Routes>
       <Route path="/" element={<Lobby />} />
       <Route path="/spiele" element={<main><h1>Spiele</h1><GameGrid /></main>} />
@@ -103,6 +106,8 @@ export default function App() {
       <Route path="/inventar" element={<Inventory />} />
       <Route path="/multiplayer" element={<Multiplayer />} />
       <Route path="/rangliste" element={<Leaderboard />} />
+      <Route path="/nachrichten" element={<Messages />} />
+      <Route path="/nachrichten/:id" element={<Messages />} />
       <Route path="/profil" element={<Profile />} />
       <Route path="/profil/:id" element={<Profile />} />
     </Routes>

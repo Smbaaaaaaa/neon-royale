@@ -73,7 +73,7 @@ export default function Profile() {
   return (
     <main className="profile">
       {adm && <AdminLogin onClose={() => setAdm(false)} />}
-      {!own && <div className="row"><button className="btn sm ghost" onClick={() => nav(-1)}>Zurück</button>
+      {!own && <div className="row"><button className="btn sm ghost" onClick={() => nav(-1)}>Zurück</button><button className="btn sm" onClick={() => nav('/nachrichten/' + id)}>Nachricht schreiben</button>
         {(() => { const rel = !social ? 'none' : social.friends.some(f => f.id === id) ? 'friend' : social.outgoing.some(f => f.id === id) ? 'out' : social.incoming.some(f => f.id === id) ? 'in' : 'none'
           const act = async (fn, args) => { await call(fn, args); refreshSocial() }
           return rel === 'friend' ? <span className="tag">Befreundet</span> : rel === 'out' ? <span className="tag">Anfrage gesendet</span>

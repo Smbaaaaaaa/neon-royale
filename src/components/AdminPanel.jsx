@@ -10,8 +10,8 @@ const PRESETS = [
     { name: 'Mini-Spiel-Blitz ×5 (15 Min)', kind: 'boost', mult: 5, min: 15, body: 'Kurz und mit fünffacher Belohnung.' },
     { name: 'Mini-Spiel-Wochenende ×2 (48 Std)', kind: 'boost', mult: 2, min: 2880, body: 'Zwei Tage lang doppelte Belohnung.' },
     { name: 'Münzregen-Event ×3', kind: 'boost', mult: 3, min: 60, game: 'catch', body: 'Fang Münzen, die Belohnung ist dreifach.' },
-    { name: 'Memory-Event ×3', kind: 'boost', mult: 3, min: 60, game: 'memory', body: 'Finde die Paare, die Belohnung ist dreifach.' },
-    { name: 'Timing-Event ×3', kind: 'boost', mult: 3, min: 60, game: 'timing', body: 'Triff die Mitte, die Belohnung ist dreifach.' } ] },
+    { name: 'Tresor-Event ×3', kind: 'boost', mult: 3, min: 60, game: 'safe', body: 'Knack den Tresor, die Belohnung ist dreifach.' },
+    { name: 'Stopp-Slot-Event ×3', kind: 'boost', mult: 3, min: 60, game: 'slotstop', body: 'Stopp die Walzen, die Belohnung ist dreifach.' } ] },
   { group: 'Boni und Quests', items: [
     { name: 'Doppelter Tagesbonus (24 Std)', kind: 'daily', mult: 2, min: 1440, body: 'Der tägliche Bonus ist doppelt so hoch.' },
     { name: 'Dreifacher Tagesbonus (24 Std)', kind: 'daily', mult: 3, min: 1440, body: 'Der tägliche Bonus ist dreimal so hoch.' },
@@ -58,7 +58,7 @@ export default function AdminPanel() {
           <label className="muted">Minuten <input type="number" min="1" value={ev.minutes} onChange={e => setEv({ ...ev, minutes: e.target.value })} style={{ width: '5rem' }} /></label>
           <button className="btn" onClick={() => run('admin_event2', { p_kind: 'boost', p_title: ev.title, p_body: ev.body, p_mult: Number(ev.mult) || 2, p_minutes: Number(ev.minutes) || 60, p_game: null }, 'Event läuft')}>Starten</button></div></section>
       <section className="tile"><h2>Aktive Events und Geschenke</h2>{!(events || []).length && <p className="muted">Gerade ist nichts aktiv.</p>}
-        {(events || []).map(e => <div key={e.id} className="fr-row"><span><b>{e.title}</b> ({e.kind === 'gift' ? 'Geschenk' : 'Event ×' + e.mult + (e.game ? ', ' + GN[e.game] : '')}), endet {new Date(e.ends_at).toLocaleString('de-DE')}</span>
+        {(events || []).map(e => <div key={e.id} className="fr-row"><span><b>{e.title}</b> ({e.kind === 'gift' ? 'Geschenk' : 'Event ×' + e.mult + (e.game ? ', ' + (GN[e.game] || e.game) : '')}), endet {new Date(e.ends_at).toLocaleString('de-DE')}</span>
           <button className="btn sm ghost" onClick={() => run('admin_end_event', { p_id: e.id }, 'Beendet')}>Beenden</button></div>)}</section>
       <section className="tile"><h2>Spieler</h2>
         <div className="row"><input placeholder="Name suchen" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && load()} /><button className="btn sm" onClick={load}>Suchen</button></div>

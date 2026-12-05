@@ -16,14 +16,39 @@ export const SPR = {
   i_catch: ['..yy....', '.yYyy...', '..yy....', '........', '.n....n.', '.nnnnnn.', '..nnnn..', '...nn...'],
   i_memory: ['wwwww.....', 'wmmmw.....', 'wmmmwwwww.', 'wmmmwcccw.', '.wwwwcccw.', '.....cccw.', '.....wwww.', '..........'],
   i_timing: ['..rrrr..', '.rwwwwr.', 'rwwrrwwr', 'rwrkkrwr', 'rwrkkrwr', 'rwwrrwwr', '.rwwwwr.', '..rrrr..'],
+  mole: ['..nnnn..', '.nNnnNn.', 'nnwknwkn', 'nnnnnnnn', 'nnnRRnnn', '.nnnnnn.', '..nnnn..', '........'],
+  i_whack: ['........', '..nnnn..', '.nwknwk.', '.nnRRnn.', 'nnnnnnnn', 'kkkkkkkk', 'kkkkkkkk', '........'],
+  i_target: ['..rrrr..', '.rwwwwr.', 'rwwrrwwr', 'rwrkkrwr', 'rwrkkrwr', 'rwwrrwwr', '.rwwwwr.', '..rrrr..'],
+  i_stack: ['........', '...cc...', '..cccc..', '.mmmmmm.', 'mmmmmmmm', 'yyyyyyyy', 'yyyyyyyy', '........'],
+  i_simon: ['rrrrgggg', 'rrrrgggg', 'rrrrgggg', 'rrrrgggg', 'yyyycccc', 'yyyycccc', 'yyyycccc', 'yyyycccc'],
+  i_light: ['..kkkk..', '.kkrrkk.', '.kkrrkk.', '.kkkkkk.', '.kkggkk.', '.kkggkk.', '..kkkk..', '...ss...'],
+  i_number: ['wwwwwwww', 'wkkkwkkw', 'wkwkwkwk', 'wkkkwkkw', 'wwwwwwww', 'wkkkwkkw', 'wkwkwkkw', 'wwwwwwww'],
+  ship: ['...cc...', '..cccc..', '..cwwc..', '.cccccc.', 'cccccccc', 'cc.cc.cc', 'c..cc..c', '...rr...'],
+  rock: ['..bbbb..', '.bbwbbB.', 'bbbbbbbB', 'bwbbbbbB', 'bbbbbbBB', 'bbbbbBBB', '.bBBBBB.', '..BBBB..'],
+  i_math: ['........', '...yy...', '...yy...', 'yyyyyyyy', 'yyyyyyyy', '...yy...', '...yy...', '........'],
+  i_color: ['rrrr....', 'rrrr.ccc', 'rrrr.ccc', '..ggg.cc', '..ggg...', '..ggg.yy', '.....yyy', '.....yy.'],
+  i_pick: ['.......g', '......gg', '.g...gg.', 'gg..gg..', '.gg.gg..', '..ggg...', '...g....', '........'],
+  i_type: ['........', 'wwwwwwww', 'wkwkwkww', 'wwwwwwww', 'wkwkwkww', 'wwwwwwww', 'wkkkkkkw', 'wwwwwwww'],
+  i_rhythm: ['.r...g..', '.r...g..', '.r...g..', '..y...c.', '..y...c.', '........', 'kkkkkkkk', 'kkkkkkkk'],
+  s_heart: ['.rr.rr..', 'rrrrrrr.', 'rrrrrrr.', '.rrrrr..', '..rrr...', '...r....'],
+  s_spade: ['...k....', '..kkk...', '.kkkkk..', 'kkkkkkk.', 'kkkkkkk.', '..kkk...', '.kkkkk..'],
+  s_club: ['..kk....', '.kkkk...', '..kk....', 'kkkkkkk.', 'kkkkkkk.', '..kk....', '.kkkk...'],
+  s_dia: ['...r....', '..rrr...', '.rrrrr..', 'rrrrrrr.', '.rrrrr..', '..rrr...', '...r....'],
+  i_safe: ['kkkkkkkk', 'kppppppk', 'kpwwwwpk', 'kpwkkwpk', 'kpwkkwpk', 'kpwwwwpk', 'kppppppk', 'kkkkkkkk'],
+  i_shell: ['..nnnn..', '.nNnnnn.', 'nnnnnnnn', 'nnnnnnnn', 'nnnnnnnn', 'nnnnnnnn', '........', '..yyy...'],
+  i_slot: ['yyyyyyyy', 'ykkykkky', 'ykwykwky', 'ykkykkky', 'yyyyyyyy', 'y.y..y.y', 'yyyyyyyy', '........'],
+  i_laser: ['........', 'rrr..rrr', '........', '..rrrr..', '........', 'rr....rr', '...cc...', '...cc...'],
+  i_duel: ['..kkkk..', '.kkkkkk.', 'kkkkkkkk', '.wwwwww.', '..wkkw..', '.kkkkkk.', 'kkkkkkkk', 'kk....kk'],
+  i_count: ['.wwwww..', '.wkrkw..', '.wrrrw..', '.wwrww..', '.wwwwwyy', '.....yyy', '......yy', '.....yyy'],
+  i_arm: ['..nn..nn', '.nnnnnnn', 'nnNnnNnn', 'nnnnnnnn', '.nnnnnn.', '..nnnn..', '........', 'kkkkkkkk'],
   star: ['...y...', '...y...', 'yyyyyyy', '.yyyyy.', '..yyy..', '.yy.yy.', '.y...y.']
 }
 
 // Als SVG zeichnen (scharf, ohne Glättung)
-export function Sprite({ name, rows, scale = 4, className = '', title }) {
+export function Sprite({ name, rows, scale = 4, u, className = '', title }) {
   const g = rows || SPR[name], w = Math.max(...g.map(r => r.length)), h = g.length, rects = []
   g.forEach((row, y) => { let x = 0; while (x < row.length) { const ch = row[x]; if (ch === '.' || !PAL[ch]) { x++; continue } let e = x; while (e + 1 < row.length && row[e + 1] === ch) e++; rects.push(<rect key={x + '-' + y} x={x} y={y} width={e - x + 1} height={1} fill={PAL[ch]} />); x = e + 1 } })
-  return <svg className={'px-sprite ' + className} width={w * scale} height={h * scale} viewBox={`0 0 ${w} ${h}`} shapeRendering="crispEdges" role={title ? 'img' : 'presentation'} aria-label={title} aria-hidden={title ? undefined : true}>{rects}</svg>
+  return <svg className={'px-sprite ' + className} {...(u ? { style: { width: `calc(var(--p) * ${w * u})`, height: `calc(var(--p) * ${h * u})` } } : { width: w * scale, height: h * scale })} viewBox={`0 0 ${w} ${h}`} shapeRendering="crispEdges" role={title ? 'img' : 'presentation'} aria-label={title} aria-hidden={title ? undefined : true}>{rects}</svg>
 }
 
 // Als kleine Canvas-Grafik, damit Spiele sie schnell zeichnen können

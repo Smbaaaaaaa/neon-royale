@@ -6,7 +6,7 @@ import { POTIONS } from '../games/potions.js'
 import { sfx } from '../audio.js'
 import { useWin } from './WinBanner.jsx'
 const fmt = n => Number(n).toLocaleString('de-DE')
-const EVTXT = { boost: e => `${e.game ? GN[e.game] : 'Mini-Spiele'} zahlen ${e.mult}-fach`, daily: e => `Täglicher Bonus ${e.mult}-fach`, quest: e => `Quest-Belohnungen ${e.mult}-fach`, box: e => (e.mult === 2 ? 'Mystery Boxen zum halben Preis' : `Mystery Boxen ${e.mult}-mal günstiger`) }
+const EVTXT = { boost: e => `${e.game ? (GN[e.game] || e.game) : 'Mini-Spiele'} zahlen ${e.mult}-fach`, daily: e => `Täglicher Bonus ${e.mult}-fach`, quest: e => `Quest-Belohnungen ${e.mult}-fach`, box: e => (e.mult === 2 ? 'Mystery Boxen zum halben Preis' : `Mystery Boxen ${e.mult}-mal günstiger`) }
 const EVLINK = { boost: '/mini', daily: '/', quest: '/quests', box: '/shop' }
 const EVBTN = { boost: 'Zu den Mini-Spielen', daily: 'Zur Lobby', quest: 'Zu den Quests', box: 'Zum Shop' }
 // Geschenke, Events und der Adventskalender erscheinen oben auf der Startseite
