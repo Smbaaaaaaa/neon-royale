@@ -471,23 +471,45 @@ function addPantograph(add, mats, zC, roofTop) {
 }
 
 // ---------- Gesamtfahrzeug ----------
+// Jeder Wagen ist eine eigene Gruppe in Wagenmitte-Koordinaten (Frontwagen: Ursprung = Zugspitze).
+// So kann die Engine jeden Wagen einzeln entlang der Trasse platzieren, auch in Kurven.
 export function buildTrainView(trainData, M) {
   const spec = getTrainSpec(trainData.id)
   const liv = LIVERIES[spec.livery] || LIVERIES.ice4
   const mats = createTrainMaterials(liv)
   const root = new THREE.Group(); root.name = `train-${spec.id}`
   const { cars, totalLength } = getCarLayout(spec)
-  const accum = new Map()
-  const add = (mat, geo) => { if (!geo) return geo; let a = accum.get(mat); if (!a) { a = []; accum.set(mat, a) } a.push(geo); return geo }
-  const cloneList = (list) => list.map(g => g.clone())
+  const makeBucket = () => {
+    const map = new Map()
+    return {
+      map,
+      add(mat, geo) { if (!geo) return geo; let a = map.get(mat); if (!a) { a = []; map.set(mat, a) } a.push(geo); return geo },
+    }
+  }
+  const addMeshes = (bucket, group) => {
+    for (const [mat, geos] of bucket.map) {
+      const noCast = mat === M.logoMat || mat === mats.glassSide || mat === mats.windshield || mat === mats.band
+      const mesh = meshFrom(geos, mat, { castShadow: !noCast, receiveShadow: true, name: 'train:' + (mat.name || 'part') })
+      if (mesh) group.add(mesh)
+    }
+  }
 
-  // Seitliche DB-Logos + Zugbezeichnung (für alle Wagen, ungespiegelt)
+  // Wagen-Buckets: lokale Koordinaten relativ zur Wagenmitte (Frontwagen: relativ zur Zugspitze).
+  const buckets = cars.map((car, i) => {
+    const group = new THREE.Group(); group.name = `car-${i}-${car.kind}`
+    const originZ = car.kind === 'front' ? 0 : car.zStart + car.len / 2
+    return { ...makeBucket(), car, group, originZ }
+  })
+  const toLocalZ = (ci, absTrainZ) => absTrainZ - buckets[ci].originZ
+
+  // Seitliche DB-Logos (ungespiegelt, für alle Wagen)
   const sideLogoY = spec.doubleDeck ? 0.93 : 1.28
-  const addSideLogos = (zStart, L, hasLettering) => {
-    const body = spec.body
+  const addSideLogos = (ci) => {
+    const b = buckets[ci], car = b.car, body = spec.body
+    const zc = car.kind === 'front' ? car.len * 0.5 : 0
     for (const side of [-1, 1]) {
       const x = xAtY(body, sideLogoY) + 0.008
-      add(M.logoMat, new THREE.PlaneGeometry(0.40, 0.29).rotateY(side * Math.PI / 2).translate(side * x, sideLogoY, zStart + L * 0.5))
+      b.add(M.logoMat, new THREE.PlaneGeometry(0.40, 0.29).rotateY(side * Math.PI / 2).translate(side * x, sideLogoY, zc))
     }
   }
 
@@ -497,111 +519,126 @@ export function buildTrainView(trainData, M) {
 
   // Front- und Heckwagen
   const endPkg = buildEndCarPackage(spec, mats, liv, M, letteringMat)
-  const front = cars[0], rear = cars[cars.length - 1]
-  // Frontwagen
-  for (const [mat, geos] of endPkg.map) for (const g of cloneList(geos)) add(mat, g)
-  addSideLogos(front.zStart, front.len, true)
-  // Heckwagen: gespiegelt, Scheinwerfer werden zu roten Schlussleuchten
-  for (const [mat, geos] of endPkg.map) {
-    if (mat === M.logoMat || mat === letteringMat) continue // Logos werden separat und lesbar ergänzt
-    const target = mat === mats.headLens ? mats.tailLight : mat
-    for (const g of cloneList(geos)) add(target, mirrorGeometryZ(g, endPkg.L).translate(0, 0, rear.zStart))
-  }
-  addSideLogos(rear.zStart, rear.len, false)
-
-  // Mittelwagen
   const midPkg = buildMiddleCarPackage(spec, mats)
-  for (const car of cars) {
-    if (car.kind !== 'middle') continue
-    for (const [mat, geos] of midPkg.map) for (const g of cloneList(geos)) add(mat, g.translate(0, 0, car.zStart))
-    addSideLogos(car.zStart, car.len, false)
+  const front = cars[0], rear = cars[cars.length - 1]
+  const rearIdx = cars.length - 1
+
+  // Frontwagen: Geometrien liegen bereits in Zugspitzen-Koordinaten vor
+  for (const [mat, geos] of endPkg.map) for (const g of geos) buckets[0].add(mat, g)
+  addSideLogos(0)
+
+  // Heckwagen: gespiegelt und auf Wagenmitte zentriert; Scheinwerfer werden zu Schlussleuchten
+  for (const [mat, geos] of endPkg.map) {
+    if (mat === M.logoMat || mat === letteringMat) continue
+    const target = mat === mats.headLens ? mats.tailLight : mat
+    for (const g of geos) buckets[rearIdx].add(target, mirrorGeometryZ(g, endPkg.L).translate(0, 0, -endPkg.L / 2))
+  }
+  addSideLogos(rearIdx)
+
+  // Mittelwagen: auf Wagenmitte zentriert
+  for (let ci = 1; ci < cars.length - 1; ci++) {
+    for (const [mat, geos] of midPkg.map) for (const g of geos) buckets[ci].add(mat, g.clone().translate(0, 0, -spec.midLen / 2))
+    addSideLogos(ci)
   }
 
-  // Stromabnehmer
+  // Stromabnehmer (alle Konfigurationen sehen Mittelwagen vor; Frontfall ist mit abgedeckt)
   const roofTop = spec.body.cy + spec.body.ry
   for (const ci of spec.pantographs) {
     const car = cars[ci]
     if (!car) continue
-    addPantograph(add, mats, car.zStart + 7.6, roofTop)
+    const tmp = makeBucket()
+    addPantograph(tmp.add, mats, 0, roofTop)
+    const zLocal = car.kind === 'front' ? 7.6 : 7.6 - car.len / 2
+    for (const [mat, geos] of tmp.map) for (const g of geos) { g.translate(0, 0, zLocal); buckets[ci].add(mat, g) }
   }
 
-  // Übergangsbälge zwischen den Wagen
+  // Übergangsbälge: eigene, in der Mitte zentrierte Segmente zwischen den Wagen
+  const bd = spec.doubleDeck
+  const blH = bd ? 3.95 : 3.02, blY = bd ? 2.66 : 2.21, blTopY = bd ? 4.60 : 3.78
+  const foldH = bd ? 3.6 : 2.65, foldY = bd ? 2.56 : 2.1
+  const boundarySegs = []
   for (let i = 0; i < cars.length - 1; i++) {
-    const zBoundary = cars[i].zStart + cars[i].len
-    add(mats.bellows, boxGeo(2.12, 2.9, spec.gap + 0.72, { y: 2.14, z: zBoundary + spec.gap / 2 }))
-    add(mats.bellows, boxGeo(2.22, 0.18, spec.gap + 0.76, { y: 3.62, z: zBoundary + spec.gap / 2 }))
-    // seitliche Balgfalten andeuten
+    const zBoundary = cars[i].zStart + cars[i].len + spec.gap / 2
+    const b = makeBucket()
+    b.add(mats.bellows, boxGeo(2.12, blH, spec.gap + 0.72, { y: blY, z: 0 }))
+    b.add(mats.bellows, boxGeo(2.22, 0.18, spec.gap + 0.76, { y: blTopY, z: 0 }))
     for (const sx of [-1, 1]) {
-      for (let k = -1; k <= 1; k++) add(mats.trim, boxGeo(0.05, 2.55, 0.1, { x: sx * 1.085, y: 2.1, z: zBoundary + spec.gap / 2 + k * 0.22 }))
+      for (let k = -1; k <= 1; k++) b.add(mats.trim, boxGeo(0.05, foldH, 0.1, { x: sx * 1.085, y: foldY, z: k * 0.22 }))
     }
+    boundarySegs.push({ bucket: b, originZ: zBoundary })
   }
 
-  // Statische Meshes aus allen Materialgruppen
-  for (const [mat, geos] of accum) {
-    const noCast = mat === M.logoMat || mat === mats.glassSide || mat === mats.windshield || mat === mats.band
-    const mesh = meshFrom(geos, mat, { castShadow: !noCast, receiveShadow: true, name: 'train:' + (mat.name || 'part') })
-    if (mesh) root.add(mesh)
-  }
+  // Statische Meshes je Wagen
+  for (const b of buckets) { addMeshes(b, b.group); root.add(b.group) }
 
-  // Räder als Instanz-Mesh
-  const wheelGeo = mergeAll([
+  // Räder als Instanz-Mesh je Wagen
+  const wheelGeoBase = mergeAll([
     new THREE.CylinderGeometry(0.46, 0.46, 0.14, 22).rotateZ(Math.PI / 2),
     new THREE.CylinderGeometry(0.31, 0.31, 0.155, 20).rotateZ(Math.PI / 2),
     new THREE.CylinderGeometry(0.16, 0.16, 0.19, 14).rotateZ(Math.PI / 2),
   ])
-  const wheelPos = []
-  for (const car of cars) for (const zb of car.bogies) for (const dz of [-1.25, 1.25]) for (const sx of [-0.7175, 0.7175]) {
-    wheelPos.push([sx, 0.46, car.zStart + zb + dz])
-  }
-  const wheels = new THREE.InstancedMesh(wheelGeo, mats.wheel, wheelPos.length)
   const wm = new THREE.Matrix4(), wq = new THREE.Quaternion()
-  wheelPos.forEach(([x, y, z], i) => {
-    wq.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (i * 1.37) % (Math.PI * 2))
-    wm.compose(new THREE.Vector3(x, y, z), wq, new THREE.Vector3(1, 1, 1))
-    wheels.setMatrixAt(i, wm)
+  buckets.forEach((b, ci) => {
+    const car = b.car, wheelPos = []
+    for (const zb of car.bogies) for (const dz of [-1.25, 1.25]) for (const sx of [-0.7175, 0.7175]) {
+      wheelPos.push([sx, 0.46, toLocalZ(ci, car.zStart + zb + dz)])
+    }
+    const wheels = new THREE.InstancedMesh(wheelGeoBase.clone(), mats.wheel, wheelPos.length)
+    wheelPos.forEach(([x, y, z], i) => {
+      wq.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (i * 1.37) % (Math.PI * 2))
+      wm.compose(new THREE.Vector3(x, y, z), wq, new THREE.Vector3(1, 1, 1))
+      wheels.setMatrixAt(i, wm)
+    })
+    wheels.instanceMatrix.needsUpdate = true
+    wheels.castShadow = true; wheels.receiveShadow = true; wheels.name = 'wheels'
+    wheels.computeBoundingSphere?.()
+    b.group.add(wheels)
   })
-  wheels.instanceMatrix.needsUpdate = true
-  wheels.castShadow = true; wheels.receiveShadow = true; wheels.name = 'wheels'
-  wheels.computeBoundingSphere?.()
-  root.add(wheels)
 
-  // ---------- Bewegliche Türen ----------
-  const doorList = [] // { zAbs, side }
-  const pushDoors = (zStart, doors, mirror) => {
+  // ---------- Bewegliche Türen (Instanz-Mesh je Wagen) ----------
+  const doorItems = [] // { ci, z, side } in wagenlokalen Koordinaten
+  const pushDoors = (ci, doors, mirror) => {
+    const car = cars[ci]
     for (const dz of doors) {
       const lz = mirror ? spec.endLen - dz : dz
-      for (const side of [-1, 1]) doorList.push({ zAbs: zStart + lz, side })
+      const z = toLocalZ(ci, car.zStart + lz)
+      for (const side of [-1, 1]) doorItems.push({ ci, z, side })
     }
   }
-  pushDoors(front.zStart, endPkg.doors, false)
-  for (const car of cars) if (car.kind === 'middle') pushDoors(car.zStart, midPkg.doors, false)
-  pushDoors(rear.zStart, endPkg.doors, true)
-  const leafGeo = makeDoorLeafGeometry(spec, liv)
-  const doorMesh = new THREE.InstancedMesh(leafGeo, mats.doorLeaf, doorList.length * 2)
-  doorMesh.castShadow = true; doorMesh.receiveShadow = true; doorMesh.name = 'doors'
-  doorMesh.frustumCulled = false
+  pushDoors(0, endPkg.doors, false)
+  for (let ci = 1; ci < cars.length - 1; ci++) pushDoors(ci, midPkg.doors, false)
+  pushDoors(rearIdx, endPkg.doors, true)
+  const leafGeoBase = makeDoorLeafGeometry(spec, liv)
+  const doorMeshes = buckets.map((b, ci) => {
+    const list = doorItems.filter(d => d.ci === ci)
+    const mesh = new THREE.InstancedMesh(leafGeoBase.clone(), mats.doorLeaf, list.length * 2)
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'doors'
+    mesh.frustumCulled = false
+    b.group.add(mesh)
+    return { mesh, list }
+  })
   const doorX = spec.body.w + 0.03
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1)
   const setDoorOpen = (open) => {
-    let idx = 0
     const amt = clamp(open, 0, 1)
-    for (const d of doorList) {
-      const rotY = d.side > 0 ? 0 : Math.PI
-      _q.setFromEuler(_e.set(0, rotY, 0))
-      for (const leafSign of [-1, 1]) {
-        const slide = leafSign * (0.2875 + amt * 0.56) //Verschiebung im Wagen-Z
-        _p.set(d.side * doorX, 0, d.zAbs + d.side * slide)
-        _m.compose(_p, _q, _s)
-        doorMesh.setMatrixAt(idx++, _m)
+    for (const dm of doorMeshes) {
+      let idx = 0
+      for (const d of dm.list) {
+        const rotY = d.side > 0 ? 0 : Math.PI
+        _q.setFromEuler(_e.set(0, rotY, 0))
+        for (const leafSign of [-1, 1]) {
+          const slide = leafSign * (0.2875 + amt * 0.56) // Verschiebung im Wagen-Z
+          _p.set(d.side * doorX, 0, d.z + d.side * slide)
+          _m.compose(_p, _q, _s)
+          dm.mesh.setMatrixAt(idx++, _m)
+        }
       }
+      dm.mesh.instanceMatrix.needsUpdate = true
     }
-    doorMesh.instanceMatrix.needsUpdate = true
-    doorMesh.computeBoundingSphere?.()
   }
   setDoorOpen(0)
-  root.add(doorMesh)
 
-  // ---------- Zielanzeige vorn ----------
+  // ---------- Zielanzeige und Leuchten vorn (hängen am Frontwagen) ----------
   const gz1 = spec.noseLen * 0.75
   const zDisp = Math.min(spec.noseLen * 0.90, gz1 + 0.34)
   const PD = noseParamsAt(spec, zDisp)
@@ -611,24 +648,30 @@ export function buildTrainView(trainData, M) {
   const dispGeo = basisPlaneGeo(1.95, 0.215, new THREE.Vector3(0, yDisp, zDisp), new THREE.Vector3(-1, 0, 0), dispNormal)
   const frontDisplayMat = new THREE.MeshBasicMaterial({ map: makeDestinationTexture('ICE'), toneMapped: false })
   const frontDisplay = new THREE.Mesh(dispGeo, frontDisplayMat)
-  frontDisplay.name = 'destination-display'; root.add(frontDisplay)
-  // Rahmen hinter der Anzeige
+  frontDisplay.name = 'destination-display'; buckets[0].group.add(frontDisplay)
   const dispFrame = meshFrom(
     [basisPlaneGeo(2.05, 0.28, new THREE.Vector3(0, yDisp - 0.002, zDisp - 0.012), new THREE.Vector3(-1, 0, 0), dispNormal)],
     mats.trim, { castShadow: false, receiveShadow: false, name: 'display-frame' }
   )
-  if (dispFrame) root.add(dispFrame)
+  if (dispFrame) buckets[0].group.add(dispFrame)
 
-  // ---------- Leuchten-Glühsprites ----------
-  const glowSprites = []
   const glowMat = new THREE.SpriteMaterial({ map: M.glowTexture, color: liv.hot ? '#ffc65a' : '#d9efff', blending: THREE.AdditiveBlending, transparent: true, opacity: 0.82, depthWrite: false })
   for (const side of [-1, 1]) {
     const sp = new THREE.Sprite(glowMat)
     sp.position.set(side * 0.84, 1.99, 2.86); sp.scale.set(1.35, 0.75, 1)
-    root.add(sp); glowSprites.push(sp)
+    buckets[0].group.add(sp)
   }
 
-  // ---------- Führerstand-Innenraum ----------
+  // ---------- Segmente auf der Trasse (Wagen + Übergangsbälge) ----------
+  const segments = buckets.map(b => ({ group: b.group, zCenter: b.originZ }))
+  for (const bs of boundarySegs) {
+    const g = new THREE.Group(); g.name = 'bellows'
+    addMeshes(bs.bucket, g)
+    root.add(g)
+    segments.push({ group: g, zCenter: bs.originZ })
+  }
+
+  // ---------- Führerstand-Innenraum (eigenes Segment an der Zugspitze) ----------
   const cab = createCabInterior(spec, mats, M)
   root.add(cab.group)
 
@@ -637,6 +680,17 @@ export function buildTrainView(trainData, M) {
   const view = {
     spec, liv, mats, group: root, totalLength, cars,
     get detailLevel() { return spec.detailLevel },
+    /** Platziert jeden Wagen und jeden Balg einzeln auf der Trasse (S = Bogenlänge ab Zugspitze). */
+    placeOnTrack(S, poseAt) {
+      for (const seg of segments) {
+        const p = poseAt(S - seg.zCenter)
+        seg.group.position.set(p.x, 0, p.z)
+        seg.group.rotation.y = -p.h
+      }
+      const fp = poseAt(S)
+      cab.group.position.set(fp.x, 0, fp.z)
+      cab.group.rotation.y = -fp.h
+    },
     setRoute(route) {
       if (!route) return
       currentRouteId = route.id
@@ -662,6 +716,8 @@ export function buildTrainView(trainData, M) {
         if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose()
         if (o.isInstancedMesh) o.dispose?.()
       })
+      wheelGeoBase.dispose(); leafGeoBase.dispose()
+      for (const geos of midPkg.map.values()) for (const g of geos) g.dispose()
       for (const m of Object.values(mats)) m.dispose()
       if (letteringMat) { letteringMat.map?.dispose(); letteringMat.dispose() }
       if (frontDisplayMat.map) frontDisplayMat.map.dispose()

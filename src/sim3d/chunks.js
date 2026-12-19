@@ -508,7 +508,9 @@ function addTrackside(group, solid, chunk, theme, themeName, M, hasBridge) {
     addPart(boxGeo(0.5, 0.38, 0.06, { x: 0.18, y: 3.86, z: 0.21 }))
     solid.add(M.signPost, mergeAll(parts))
     for (const [mat, y] of [[M.signalGreen, 5.58], [M.signalOff, 5.18], [M.signalOff, 4.82], [M.signalOff, 4.5]]) {
+      // Lampen sitzen im lokalen Signalkopf; erst die Mastmatrix anwenden, dann bündeln.
       const g = new THREE.CircleGeometry(0.105, 20).translate(0.18, y, 0.215)
+      g.applyMatrix4(frame)
       solid.add(mat, g)
     }
     const plate = new THREE.PlaneGeometry(0.42, 0.3)

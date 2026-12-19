@@ -177,7 +177,7 @@ export function mirrorGeometryZ(geo, L) {
     for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t }
     g.index.needsUpdate = true
   } else {
-    for (const name of ['position', 'normal', 'uv']) {
+    for (const name of ['position', 'normal', 'uv', 'color']) {
       const attr = g.attributes[name]; if (!attr) continue
       const s = attr.itemSize, a = attr.array
       for (let i = 0; i < attr.count; i += 3) {

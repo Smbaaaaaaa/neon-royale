@@ -118,7 +118,7 @@ export class WorldStreamer {
 
   /** Weltposition und Fahrtrichtung an der Bogenlänge S (Meter ab Start). */
   poseAt(S) {
-    const s = Math.max(0, S)
+    const s = S
     const idx = Math.floor(s / CHUNK)
     const ch = this.chunks.get(idx)
     if (!ch) return { x: 0, z: -s, h: 0 }

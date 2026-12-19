@@ -84,7 +84,11 @@ export function createSharedMaterials(renderer) {
     }
     for (const t of Object.values(M.textures)) t.dispose()
     M.logoTexture.dispose(); M.glowTexture.dispose()
-    for (const [k, mat] of M.signMats) { if (k.startsWith('speed:')) { mat.map?.dispose(); mat.dispose() } }
+    for (const [k, mat] of M.signMats) {
+      if (k.startsWith('speed:')) mat.map?.dispose()
+      mat.dispose()
+    }
+    M.signMats.clear()
   }
   return M
 }

@@ -37,7 +37,7 @@ Die reine 2D-Fahrszene wurde durch eine echte 3D-Engine ersetzt. Der alte Render
 | `environment.js` | Shader-Himmel mit Wolken, PMREM-Umgebung, Licht, Schatten, Nebel, Fernhorizont |
 | `station.js` | Startbahnhof: zwei Bahnsteige, Stahlbogenhalle mit Glasdach, Empfangsgebäude, Schilder, Uhren, Bänke |
 | `chunks.js` | Streambare Abschnitte: Gelände, Felder, Gleis, Oberleitung, Signale, Brücken, Vegetation, Häuser, Windräder |
-| `trainModel.js` | 3D-Zugmodell aus prozeduralem Baukasten (Karosserie, Fenster, Türen, Drehgestelle, Dach, Stromabnehmer, Licht) |
+| `trainModel.js` | 3D-Zugmodell aus prozeduralem Baukasten (Karosserie, Fenster, Türen, Drehgestelle, Dach, Stromabnehmer, Licht); jeder Wagen ist eine eigene Gruppe und folgt der Trasse einzeln |
 | `cab.js` | 3D-Führerstand mit dynamischen Anzeigen, Hebeln und Tastern |
 | `WorldStreamer.js` | Nachladen/Entladen von Weltabschnitten entlang der Trasse |
 | `TrainWorld.js` | Renderer, Kameras, Orbit-Steuerung, Schattensteuerung, Effekte, Qualitätsanpassung |
@@ -60,7 +60,8 @@ Die reine 2D-Fahrszene wurde durch eine echte 3D-Engine ersetzt. Der alte Render
   damit der Innenraum und die Strecke frei sichtbar sind.
 - **Verfolgung**: seitliche Mitfahr-Perspektive auf die Fahrzeugfront.
 
-Taste `C` wechselt die Perspektive. Im Picker wird immer die Außenansicht gezeigt.
+Taste `C` wechselt die Perspektive. Vor dem Fahrtstart (Setup-Showcase) zeigt der Picker immer die Außenansicht.
+Öffnet man den Picker während einer laufenden Fahrt, bleibt der aktuelle Kameramodus (auch Führerstand) eingefroren.
 
 ## 3. Phasenstand
 
@@ -124,14 +125,15 @@ Der Zeitraffer der Strecke bleibt erhalten.
 - Ein durchgehendes Gleis mit Schotter, Schienen, Schwellen, Oberleitung und Masten.
 - Sanfte Kurven über aneinandergereihte Bogenabschnitte.
 - Signale sind derzeit **statisch grün** und nicht an Fahrten gekoppelt.
-- Keine Weichen, Kreuzungen oder alternative Fahrwege.
-- Geschwindigkeitsbegrenzungen werden angezeigt, aber nicht überwacht.
+- Keine Weichen, Kreuzungen, Tunnel oder alternative Fahrwege.
+- Die Höchstgeschwindigkeit des Fahrzeugs steht im HUD. Die Strecken-Tempolimitschilder sind
+  **rein dekorativ** (themeabhängig 200/250/300) und werden nicht überwacht.
 - Bahnhofsbeschilderung nutzt Streckendaten (`route.from`, `route.stations[0].platform`).
 
 ### Phase 6 – Deutschland als Spielwelt: teilweise umgesetzt (Grundlage)
 
 - Drei prozedurale Landschaftsthemen: `nord`, `west`, `alpen` (aus `route.theme`).
-- Startbahnhof ist ein vereinfachter, eigener Nachbau einer großen Kopfbahnhofhalle.
+- Startbahnhof ist ein vereinfachter, eigener Durchgangsbahnhof mit großer Bogenhalle.
 - Felder, Wälder, Bäume, Häuser, Stadtblöcke, Windräder, Straßenüberführungen, Fernhorizont.
 - **Keine echten Geodaten** (kein OSM, kein Geländemodell). Städte, Strecken und Bahnhöfe
   sind nicht geografisch verortet; die Streckenlängen stammen aus den bisherigen Daten.
@@ -146,7 +148,8 @@ kein Tag-Nacht-Wechsel, keine Passagiere, keine belebten Bahnsteige.
 
 Bus und Flugzeug sind nicht implementiert. Die Trennung in Simulationszustand,
 Engine-Schnittstelle (`render(state, dt, now)`), Kamera-Presets und prozedurale Bausteine
-erlaubt eine spätere Erweiterung, ohne den Zugsimulator neu zu bauen.
+kann eine spätere Erweiterung erleichtern. Eine Fahrzeug- oder Modus-Abstraktion für Busse
+und Flugzeuge gibt es noch nicht; die aktuelle Engine ist zug-spezifisch.
 Eine gemeinsame Spielwelt oder ein gemeinsames Speichersystem gibt es noch nicht.
 
 ## 4. Herkunft der Daten und Grenzen
@@ -201,14 +204,25 @@ Geprüft mit echten Eingaben und Screenshots (`qa/3d-*.png`, nicht im Repository
 - **Themewechsel:** Frankfurt–München (Alpen) mit IC 2 → neues Theme, neue Beschilderung,
   Modell neu aufgebaut; IC 2 zeigt zwei Fensterreihen und doppelstöckige Türen.
 - **ICE Spezial:** 1.000.000 km/h erreicht (`topSpeed`), Freie Fahrt, HUD und Max-Schild angepasst.
+- **Signale:** Nach der Korrektur sitzt die grüne Lampe im geladenen Abschnitt `chunk-7`
+  an der Mastposition (lokal ca. x 4,61 / y 5,58 / z −42,71) statt am Abschnittsanfang.
+- **Kurvenfahrt:** Bei `worldS` ≈ 529 m haben die 12 Wagen unterschiedliche Fahrtrichtungen
+  (ca. −0,158 rad vorn bis −0,007 rad hinten); Wagen und 11 Übergangsbälge folgen einzeln der Trasse.
+- **Picker-Einfrierung:** Zusätzlich zur Simulation stehen im Live-Picker auch Wolken, Rotoren
+  und Türbewegung (Animationszeit `animSec`).
 - **Bestand:** `/royale` lädt weiterhin (HTTP 200, kein Simulator-DOM).
 
 ### Nicht oder nur eingeschränkt geprüft
 
 - **Bildrate:** Der Cloud-Browser rendert ohne GPU nur mit wenigen Bildern pro Sekunde
-  (ca. 1–4 fps in der Außenansicht, auch bei reduzierter Pixeldichte). Die Simulation
-  läuft deshalb in Echtzeit entkoppelt weiter. Auf echter Hardware mit GPU wurde nicht
-  gemessen; eine Aussage zu 60 fps ist nicht belegt.
+  (ca. 1–4 fps in der Außenansicht, auch bei reduzierter Pixeldichte). Die Simulation ist
+  von der Bildrate entkoppelt, aber auf 0,25 s pro Frame begrenzt: Bis etwa 4 fps läuft sie
+  in Echtzeit, darunter verlangsamt (bei 3 s gehaltenem `W` wurden ca. 1,5 s Simulationszeit
+  gemessen). Auf echter Hardware mit GPU wurde nicht gemessen; eine Aussage zu 60 fps ist nicht belegt.
+- **Bekannte Einschränkungen:** Die Räder drehen sich nicht sichtbar mit. Im Führerstand
+  überdeckt das untere HUD teilweise die unteren Anzeigenbereiche. Der erste Frame nach
+  Fahrtstart baut alle Startabschnitte auf einmal auf und kann kurz ruckeln. Die
+  Cockpit-Bedienelemente sind nicht einzeln mit der Maus bedienbar.
 - **Ton:** Audio-Pfad nicht hörbar geprüft (keine Audioausgabe im Testbrowser).
 - **2D-Fallback:** nicht ausgelöst, da WebGL verfügbar war.
 - **Mobil-Picker:** „Fahrt starten“ liegt unterhalb des sichtbaren Bereichs und erfordert Scrollen

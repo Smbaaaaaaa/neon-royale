@@ -90,6 +90,7 @@ export function createTrainWorld(canvas) {
   let curRoute = null, curThemeName = 'nord'
   let journeyKey = null
   let worldS = 0
+  let animSec = 0 // Animationszeit für Wolken, Windräder, Effekte; friert im Live-Picker ein
   let doorsVal = 0
   let camMode = 'outside', lastCamMode = ''
   let fov = CAMERA.outside.fov
@@ -97,7 +98,7 @@ export function createTrainWorld(canvas) {
   let dragging = false, dragId = null, lastPX = 0, lastPY = 0
   let cssW = 0, cssH = 0, quality = 1, resKey = ''
   let lastRaw = 0, emaDt = 1 / 60, lastAdapt = 0
-  let frames = 0, lastState = null, lastError = null
+  let frames = 0
   let shadowT = -1, shadowS = -1e9, shadowCam = ''
   let disposed = false
   const debug = { worldS: 0, camMode: 'outside', chunks: 0, quality: 1, frames: 0, worldSpeed: 0 }
@@ -169,7 +170,6 @@ export function createTrainWorld(canvas) {
   function resetJourney(st, nowSec) {
     worldS = 0
     orbit = { yaw: 0, elev: 0, zoom: 1 }
-    fov = CAMERA.outside.fov
     // Starttürstellung: im Auswahlbild offen, beim Fahrstart gemäß Simulation
     const target = st.stage === 'setup' ? 1 : (st.doorsOpen ? 1 : 0)
     doorsVal = target
@@ -273,7 +273,6 @@ export function createTrainWorld(canvas) {
     // Glättungen (Türen, FOV, Anzeigen) laufen mit einem kleineren Schritt.
     const dt = Math.max(0.001, Math.min(0.25, dtIn || 0.016))
     const dtSmooth = Math.min(0.05, dt)
-    lastState = st
     if (!st || !st.train || !st.route) return
 
     const w = canvas.clientWidth, h = canvas.clientHeight
@@ -299,7 +298,7 @@ export function createTrainWorld(canvas) {
       journeyKey = key
       if (needWorldReset) streamer.reset(route, themeName, WORLD_THEMES[themeName])
       resetJourney(st, nowSec)
-      streamer.update(0, nowSec, 0)
+      streamer.update(0, animSec, 0)
     }
     if (wantedMode !== camMode || lastCamMode !== wantedMode) {
       camMode = wantedMode; lastCamMode = wantedMode
@@ -313,6 +312,9 @@ export function createTrainWorld(canvas) {
     const special = !!train.special
     const fx = special ? clamp(ratio * 4, 0, 1) : clamp((ratio - 0.8) / 0.2, 0, 1) * 0.32
     const driving = !isShowcase && st.stage === 'driving' && !st.picker
+    // Live-Picker über einer Fahrt friert auch die Umweltanimation ein (Wolken, Rotoren, Türen).
+    const frozenScene = !isShowcase && !!st.picker
+    if (!frozenScene) animSec += dt
     let visSpeed = 0
     if (driving) {
       visSpeed = special
@@ -320,41 +322,42 @@ export function createTrainWorld(canvas) {
         : ratio * Math.min(92, 52 + maxSpeed * 0.14)
       worldS += visSpeed * dt
     }
-    streamer.update(worldS, nowSec, driving ? dt : dt * 0.35)
+    streamer.update(worldS, animSec, frozenScene ? 0 : dtSmooth)
 
-    // Zug platzieren
+    // Zug platzieren: jeder Wagen folgt einzeln der Trasse
     const pose = streamer.poseAt(worldS)
-    trainView.group.position.set(pose.x, 0, pose.z)
-    trainView.group.rotation.y = -pose.h
+    trainView.placeOnTrack(worldS, (S) => streamer.poseAt(S))
 
     // Türen weich öffnen/schließen
     const doorTarget = isShowcase ? 1 : (st.doorsOpen ? 1 : 0)
     if (doorsVal < 0) doorsVal = doorTarget
-    if (Math.abs(doorTarget - doorsVal) > 0.0005) {
+    if (!frozenScene && Math.abs(doorTarget - doorsVal) > 0.0005) {
       doorsVal += (doorTarget - doorsVal) * (1 - Math.exp(-dtSmooth * 3.4))
       if (Math.abs(doorTarget - doorsVal) < 0.001) doorsVal = doorTarget
       trainView.setDoors(doorsVal)
     }
 
     // Kamera
-    updateCamera(pose, st, camMode, ratio, fx, nowSec, dt, isShowcase)
+    updateCamera(pose, st, camMode, ratio, fx, animSec, dtSmooth, isShowcase)
 
     // Cockpit-Anzeigen
     const eye = buildEyeState(st, route)
-    trainView.update(dtSmooth, eye, nowSec)
+    trainView.update(frozenScene ? 0 : dtSmooth, eye, animSec)
     trainView.setSpecialFx(fx)
 
     // Licht, Schatten, Himmel
     const fwd = { x: Math.sin(pose.h), y: 0, z: -Math.cos(pose.h) }
     const focus = new THREE.Vector3(pose.x + fwd.x * 6, 2.2, pose.z + fwd.z * 6)
-    env.update(camera, focus, new THREE.Vector3(fwd.x, 0, fwd.z), nowSec)
+    env.update(camera, focus, new THREE.Vector3(fwd.x, 0, fwd.z), animSec)
 
     // Geschwindigkeitsstreifen
     fxMat.color.set(special ? '#ffd27a' : '#e6f2ff')
-    updateSpeedFx(fx, nowSec, camera.aspect, !!st.reduceMotion)
+    updateSpeedFx(fx, animSec, camera.aspect, !!st.reduceMotion)
 
     // Schattenkarte nur neu berechnen, wenn sich Zug/Kamera relevant bewegt haben.
-    const shadowDue = frames < 2 || routeChanged || camMode !== shadowCam || Math.abs(worldS - shadowS) > 2.2 || (nowSec - shadowT) > 0.5
+    // In Fahrt höchstens ca. 4-mal pro Sekunde, im Stand seltener.
+    const shadowMoved = Math.abs(worldS - shadowS)
+    const shadowDue = frames < 2 || routeChanged || camMode !== shadowCam || (nowSec - shadowT) > (shadowMoved > 0.5 ? 0.24 : 0.6)
     if (shadowDue) { renderer.shadowMap.needsUpdate = true; shadowT = nowSec; shadowS = worldS; shadowCam = camMode }
 
     renderer.render(scene, camera)

@@ -6,7 +6,7 @@ export const START_CHUNK = -10
 export const VIEW_AHEAD = 12
 export const VIEW_BEHIND = 8
 
-// Der Bahnhof am Start ist ein vereinfachter, eigens gebauter Nachbau einer großen Kopfbahnhof-Halle.
+// Der Bahnhof am Start ist ein vereinfachter, eigens gebauter Durchgangsbahnhof mit großer Bogenhalle.
 // Die Beschilderung kommt aus den Streckendaten (route.from / route.stations[0].platform).
 export const STATION = {
   firstChunk: -7,
