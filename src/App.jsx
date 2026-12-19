@@ -1,4 +1,4 @@
-import { Routes, Route, Link } from 'react-router-dom'
+import { Routes, Route, Link, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { applyTheme } from './theme.js'
 import { useWallet } from './context/Wallet.jsx'
@@ -30,6 +30,7 @@ import Advent from './components/Advent.jsx'
 import AdminPanel from './components/AdminPanel.jsx'
 import EventBanners from './components/EventBanners.jsx'
 import { supabase } from './supabase.js'
+import DbSimulator from './simulator/DbSimulator.jsx'
 
 function Welcome() {
   const { createGuest, error } = useWallet(); const [n, setN] = useState(''), [busy, setBusy] = useState(false)
@@ -79,7 +80,10 @@ function Banned() {
 }
 export default function App() {
   const { p, ready } = useWallet()
+  const location = useLocation()
   useEffect(() => { if (p) applyTheme(p.eq) }, [p?.eq?.bg, p?.eq?.accent, p?.eq?.felt, p?.eq?.chip, p?.eq?.dice, p?.eq?.anim])
+  // Der Zug-Simulator ist die Startseite und braucht keinen Login. Das Royale-Casino bleibt unter /royale.
+  if (location.pathname === '/' || location.pathname === '/simulator' || location.pathname.startsWith('/simulator/')) return <DbSimulator />
   if (!ready) return <main className="welcome"><Coin size={90} spin /></main>
   if (!p) return <Welcome />
   if (p.banned) return <Banned />
@@ -87,7 +91,7 @@ export default function App() {
     <Nav />
     <DmWatcher />
     <Routes>
-      <Route path="/" element={<Lobby />} />
+      <Route path="/royale" element={<Lobby />} />
       <Route path="/spiele" element={<main><h1>Spiele</h1><GameGrid /></main>} />
       <Route path="/spiele/slots" element={<Entrance key="slots"><Slots /></Entrance>} />
       <Route path="/spiele/roulette" element={<Entrance key="roulette"><Roulette /></Entrance>} />
