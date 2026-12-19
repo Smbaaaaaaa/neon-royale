@@ -172,9 +172,47 @@ Eine gemeinsame Spielwelt oder ein gemeinsames Speichersystem gibt es noch nicht
 | `Esc` / `P` | Pause |
 | Maus/Finger in Außenansicht | Ziehen zum Drehen, Mausrad zum Zoomen, Doppelklick zum Zurücksetzen |
 
-## 6. Testprotokoll
+## 6. Testprotokoll (Stand dieser Sitzung)
 
-Siehe Abschnitt „Prüfungen“ am Ende dieses Dokuments (wird nach den Browserprüfungen ergänzt).
+### Automatischer Build
+
+- `npm run build` (Vite 5.4.21): erfolgreich, Exit-Code 0.
+- Hinweis: Das Haupt-Bundle ist wegen Three.js größer als 500 kB (Vite-Warnung, kein Fehler).
+
+### Browserprüfungen (Chromium, WebGL 2, Software-Renderer der Cloud)
+
+Geprüft mit echten Eingaben und Screenshots (`qa/3d-*.png`, nicht im Repository):
+
+- **Start:** Engine meldet `data-engine="3d"`, WebGL 2 aktiv, keine Konsolenfehler.
+- **Auswahl/Picker:** Desktop und Mobil (390×844); Zug-, Strecken- und Moduswechsel;
+  keine horizontale Überlaufbreite auf Mobil.
+- **Außenansicht:** Zug am Bahnhof mit Halle, Empfangsgebäude, zwei Bahnsteigen;
+  Terrain geschlossen (Wicklungsfehler behoben); Fahren mit `W` beschleunigt, `S` bremst.
+- **Führerstand:** drei dynamische Anzeigen, Hebel, Tasten; Außenhaut wird im Cockpit ausgeblendet.
+- **Verfolgung:** zeigt die Fahrzeugseite vor dem Startbahnhof und in der Fahrt.
+- **Picker über laufender Fahrt:** Simulation eingefroren (`elapsed` und `routePos` blieben
+  1,4 s unverändert), Schließen setzt die Fahrt fort; neuer Start setzt Welt auf den Bahnhof zurück.
+- **Türen:** Öffnen bei Fahrt wird abgelehnt („Zum Öffnen der Türen zuerst anhalten.“);
+  bei Stillstand öffnen die Türen mit Animation (Türwert 0 → 0,7 → 0,85).
+- **Pause:** Overlay mit 8 Tastenhinweisen und Erläuterung; Weiterfahren setzt fort.
+- **Modus:** `G` wechselt zwischen Freie Fahrt und Fahrplan.
+- **Ankunft:** Ziel erreicht → Ankunftsbildschirm mit Statistik; „Freie Fahrt weiter“
+  startet eine neue Fahrt (neue `rideId`, `worldS` zurück auf 0).
+- **Themewechsel:** Frankfurt–München (Alpen) mit IC 2 → neues Theme, neue Beschilderung,
+  Modell neu aufgebaut; IC 2 zeigt zwei Fensterreihen und doppelstöckige Türen.
+- **ICE Spezial:** 1.000.000 km/h erreicht (`topSpeed`), Freie Fahrt, HUD und Max-Schild angepasst.
+- **Bestand:** `/royale` lädt weiterhin (HTTP 200, kein Simulator-DOM).
+
+### Nicht oder nur eingeschränkt geprüft
+
+- **Bildrate:** Der Cloud-Browser rendert ohne GPU nur mit wenigen Bildern pro Sekunde
+  (ca. 1–4 fps in der Außenansicht, auch bei reduzierter Pixeldichte). Die Simulation
+  läuft deshalb in Echtzeit entkoppelt weiter. Auf echter Hardware mit GPU wurde nicht
+  gemessen; eine Aussage zu 60 fps ist nicht belegt.
+- **Ton:** Audio-Pfad nicht hörbar geprüft (keine Audioausgabe im Testbrowser).
+- **2D-Fallback:** nicht ausgelöst, da WebGL verfügbar war.
+- **Mobil-Picker:** „Fahrt starten“ liegt unterhalb des sichtbaren Bereichs und erfordert Scrollen
+  (bestehendes Layout); die Scrollbarkeit des Modals ist vorhanden.
 
 ## 7. Nächste Schritte
 

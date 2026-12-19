@@ -377,7 +377,7 @@ export default function DbSimulator() {
                 </button>
                 {train.timeScale > 1 && <span className="dbs-pill static"><span>Zeitraffer ×{train.timeScale}</span></span>}
                 {special && <span className="dbs-pill hot"><span>1.000.000 km/h</span></span>}
-                <span className="dbs-pill static dbs-pill-3d" title="Echtzeit-3D-Engine (Three.js), Ausbau Phase 1"><span>3D · Phase 1</span></span>
+                <span className="dbs-pill static dbs-pill-3d" title="Echtzeit-3D-Engine (Three.js)"><span>3D-Engine</span></span>
               </div>
             </div>
             <div className="dbs-top-right">

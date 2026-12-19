@@ -21,7 +21,8 @@ export const TRAIN_SPECS = {
   },
   ic2: {
     id: 'ic2', label: 'IC 2', cars: 5, endLen: 27.6, midLen: 26.6, gap: 0.45, noseLen: 4.4,
-    body: { w: 1.52, cy: 2.52, ry: 1.88, n: 6.2 }, doubleDeck: true, pantographs: [1, 3], livery: 'ic2',
+    // Doppelstock: deutlich höherer Querschnitt mit zwei Fensterreihen (vereinfachte Variante).
+    body: { w: 1.51, cy: 2.66, ry: 2.07, n: 5.8 }, doubleDeck: true, pantographs: [1, 3], livery: 'ic2',
     detailLevel: 'Variante',
   },
   spezial: {
@@ -218,8 +219,8 @@ function createTrainMaterials(liv) {
 // ---------- Fenster, Türen, Beschriftung ----------
 const ROWS_SINGLE = [{ y: 2.86, paneH: 0.67, frameH: 0.89, paneW: 1.50, gap: 0.36 }]
 const ROWS_DOUBLE = [
-  { y: 1.62, paneH: 0.56, frameH: 0.78, paneW: 1.46, gap: 0.36 },
-  { y: 3.36, paneH: 0.60, frameH: 0.82, paneW: 1.46, gap: 0.36 },
+  { y: 1.74, paneH: 0.56, frameH: 0.76, paneW: 1.44, gap: 0.36 },
+  { y: 3.58, paneH: 0.60, frameH: 0.80, paneW: 1.44, gap: 0.36 },
 ]
 
 function subtractIntervals(start, end, cuts) {
@@ -240,7 +241,7 @@ function addWindowsAndBand(add, mats, spec, L, startZ, endZ, doorsZ) {
   const body = spec.body, liv = mats
   const rows = spec.doubleDeck ? ROWS_DOUBLE : ROWS_SINGLE
   const cuts = doorsZ.map(z => [z - 0.74, z + 0.74])
-  const bandY = spec.doubleDeck ? 2.48 : 2.02
+  const bandY = spec.doubleDeck ? 2.56 : 2.02
   const bandH = spec.doubleDeck ? 0.40 : 0.48
   const bandSegs = subtractIntervals(startZ + 0.25, endZ - 0.25, [])
   for (const side of [-1, 1]) {
@@ -279,8 +280,9 @@ function addWindowsAndBand(add, mats, spec, L, startZ, endZ, doorsZ) {
       }
     }
     // Türnischen (dunkle Aussparung hinter den beweglichen Türblättern)
+    const doorH = spec.doubleDeck ? 3.34 : 2.54, doorY = spec.doubleDeck ? 2.56 : 2.02
     for (const dz of doorsZ) {
-      add(mats.trim, boxGeo(0.026, 2.54, 1.16, { x: side * (xAtY(body, 2.02) + 0.006), y: 2.02, z: dz }))
+      add(mats.trim, boxGeo(0.026, doorH, 1.16, { x: side * (xAtY(body, doorY) + 0.006), y: doorY, z: dz }))
       add(mats.steelLight, boxGeo(0.05, 0.05, 1.12, { x: side * (xAtY(body, 0.79) + 0.035), y: 0.79, z: dz }))
     }
   }
@@ -288,20 +290,23 @@ function addWindowsAndBand(add, mats, spec, L, startZ, endZ, doorsZ) {
 
 function makeDoorLeafGeometry(spec, liv) {
   const arr = []
-  const body = 0.034, leafW = 0.56, gc = liv.hot ? 0.3 : 0.14
-  arr.push(boxGeo(body, 2.42, leafW, { y: 2.01, c: liv.body }))
-  arr.push(boxGeo(body + 0.012, 0.46, leafW + 0.004, { x: 0.002, y: 2.02, z: 0, c: liv.band }))
-  if (liv.pinstripe) arr.push(boxGeo(body + 0.014, 0.04, leafW, { x: 0.002, y: 2.28, z: 0, c: liv.pinstripe }))
-  if (spec.doubleDeck) {
-    arr.push(boxGeo(body + 0.02, 0.58, 0.42, { x: 0.002, y: 1.62, z: 0, c: liv.glassTint }))
-    arr.push(boxGeo(body + 0.02, 0.60, 0.42, { x: 0.002, y: 3.34, z: 0, c: liv.glassTint }))
+  const body = 0.034, leafW = 0.56
+  const dbl = spec.doubleDeck
+  const leafH = dbl ? 3.24 : 2.42, leafY = dbl ? 2.56 : 2.01
+  const bY = dbl ? 2.56 : 2.02, bH = dbl ? 0.40 : 0.46
+  arr.push(boxGeo(body, leafH, leafW, { y: leafY, c: liv.body }))
+  arr.push(boxGeo(body + 0.012, bH, leafW + 0.004, { x: 0.002, y: bY, z: 0, c: liv.band }))
+  if (liv.pinstripe) arr.push(boxGeo(body + 0.014, 0.04, leafW, { x: 0.002, y: bY + bH / 2 + 0.075, z: 0, c: liv.pinstripe }))
+  if (dbl) {
+    arr.push(boxGeo(body + 0.02, 0.56, 0.42, { x: 0.002, y: 1.74, z: 0, c: liv.glassTint }))
+    arr.push(boxGeo(body + 0.02, 0.60, 0.42, { x: 0.002, y: 3.58, z: 0, c: liv.glassTint }))
   } else {
     arr.push(boxGeo(body + 0.02, 0.66, 0.42, { x: 0.002, y: 2.86, z: 0, c: liv.glassTint }))
   }
-  arr.push(boxGeo(body + 0.016, 0.24, leafW, { x: 0.002, y: 0.96, z: 0, c: liv.skirt }))
-  arr.push(boxGeo(body + 0.012, 2.4, 0.024, { x: 0.002, y: 2.01, z: leafW / 2 - 0.012, c: liv.trim }))
-  arr.push(boxGeo(body + 0.012, 2.4, 0.024, { x: 0.002, y: 2.01, z: -leafW / 2 + 0.012, c: liv.trim }))
-  arr.push(boxGeo(body + 0.022, 0.38, 0.035, { x: 0.004, y: 1.94, z: -leafW / 2 + 0.075, c: '#b8c0c5' }))
+  arr.push(boxGeo(body + 0.016, 0.26, leafW, { x: 0.002, y: dbl ? 1.00 : 0.96, z: 0, c: liv.skirt }))
+  arr.push(boxGeo(body + 0.012, leafH - 0.04, 0.024, { x: 0.002, y: leafY, z: leafW / 2 - 0.012, c: liv.trim }))
+  arr.push(boxGeo(body + 0.012, leafH - 0.04, 0.024, { x: 0.002, y: leafY, z: -leafW / 2 + 0.012, c: liv.trim }))
+  arr.push(boxGeo(body + 0.022, 0.38, 0.035, { x: 0.004, y: dbl ? 2.28 : 1.94, z: -leafW / 2 + 0.075, c: '#b8c0c5' }))
   return mergeAll(arr)
 }
 
@@ -330,7 +335,7 @@ function buildEndCarPackage(spec, mats, liv, M, letteringMat) {
   const map = new Map()
   const add = (mat, geo) => { if (!geo) return; let a = map.get(mat); if (!a) { a = []; map.set(mat, a) } a.push(geo); return geo }
   const L = spec.endLen, nl = spec.noseLen, body = spec.body
-  const bandY = spec.doubleDeck ? 2.48 : 2.02, bandH = spec.doubleDeck ? 0.40 : 0.48
+  const bandY = spec.doubleDeck ? 2.56 : 2.02, bandH = spec.doubleDeck ? 0.40 : 0.48
   const paramsAt = (z) => noseParamsAt(spec, z)
 
   // Karosserie
@@ -419,7 +424,6 @@ function buildMiddleCarPackage(spec, mats) {
   const map = new Map()
   const add = (mat, geo) => { if (!geo) return; let a = map.get(mat); if (!a) { a = []; map.set(mat, a) } a.push(geo); return geo }
   const L = spec.midLen, body = spec.body
-  const bandY = spec.doubleDeck ? 2.48 : 2.02, bandH = spec.doubleDeck ? 0.40 : 0.48
   add(mats.body, loftCarGeometry(spec, L, false))
   const doors = [2.3, L - 2.3]
   addWindowsAndBand(add, mats, spec, L, 0.95, L - 0.95, doors)
@@ -449,8 +453,9 @@ function addPantograph(add, mats, zC, roofTop) {
   for (const sx of [-0.55, 0.55]) add(mats.steel, rodGeo([sx, baseY + 0.38, zC - 0.74], [sx, baseY + 0.38, zC + 0.74], 0.035, 6))
   add(mats.steel, rodGeo([-0.55, baseY + 0.38, zC - 0.3], [0.55, baseY + 0.38, zC - 0.3], 0.035, 6))
   add(mats.steel, rodGeo([-0.55, baseY + 0.38, zC + 0.55], [0.55, baseY + 0.38, zC + 0.55], 0.035, 6))
-  // Scherenarme
-  const y0 = baseY + 0.4, yK = 5.02, yTop = 5.44
+  // Scherenarme (Fahrdrahthöhe 5,45 m; die Knickhöhe passt sich der Dachhöhe an)
+  const y0 = baseY + 0.4, yTop = 5.44
+  const yK = y0 + (yTop - y0) * 0.58
   for (const sx of [-0.16, 0.16]) {
     add(mats.steel, rodGeo([sx, y0, zC + 0.52], [sx, yK, zC - 0.18], 0.032, 5))
     add(mats.steel, rodGeo([sx, yK, zC - 0.18], [sx, yTop, zC + 0.22], 0.028, 5))
