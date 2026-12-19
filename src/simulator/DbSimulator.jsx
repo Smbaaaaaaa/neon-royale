@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { TRAINS, ROUTES } from './data.js'
 import { renderScene } from './scene.js'
 import { createAudio } from './audio.js'
+import { createTrainWorld } from '../sim3d/TrainWorld.js'
 import SetupModal, { PauseOverlay, ArrivalOverlay } from './SetupModal.jsx'
 import { IconChevron, IconCamera, IconVolume, IconVolumeOff, IconExpand, IconPause, IconPlay, IconPlan, IconClock } from './Icons.jsx'
 
 const LS_KEY = 'db-sim-selection-v2'
+const CAM_ORDER = ['outside', 'cab', 'chase']
+const CAM_LABEL = { outside: 'Außenansicht', cab: 'Führerstand', chase: 'Verfolgung' }
+const CAM_TOAST = { outside: 'Außenansicht – ziehen zum Drehen, Rad zum Zoomen', cab: 'Führerstand – Blick nach vorn', chase: 'Verfolgung – seitlich am Zug' }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const fmt = (n) => new Intl.NumberFormat('de-DE').format(n)
 const fmt1 = (n) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(n)
@@ -96,11 +100,13 @@ export default function DbSimulator() {
   const viewRef = useRef(view)
   const simRef = useRef(null)
   const returnStageRef = useRef('driving')
+  const rideIdRef = useRef(0)
   const keysRef = useRef({ power: false, brake: false })
   const canvasRef = useRef(null), rootRef = useRef(null)
   const sizeRef = useRef({ w: 0, h: 0, dpr: 1 })
   const lastHudRef = useRef(0)
   const audioRef = useRef(null)
+  const engineRef = useRef(null)
   if (!audioRef.current) audioRef.current = createAudio()
 
   const updateView = (patch) => { viewRef.current = { ...viewRef.current, ...patch }; setView(viewRef.current) }
@@ -108,11 +114,12 @@ export default function DbSimulator() {
     const next = { ...selRef.current, ...patch }; selRef.current = next; setSel(next)
     try { localStorage.setItem(LS_KEY, JSON.stringify(next)) } catch { /* egal */ }
   }
-  const showToast = (msg) => updateView({ toast: msg, toastUntil: performance.now() + 2300 })
+  const showToast = (msg) => updateView({ toast: msg, toastUntil: performance.now() + 2500 })
 
   function startRideWith(train, route, mode) {
     const sim = makeSim(train, route, mode)
     simRef.current = sim
+    rideIdRef.current += 1
     keysRef.current.power = false; keysRef.current.brake = false
     returnStageRef.current = null
     updateView({ stage: 'driving', picker: false, hud: buildHud(sim), toast: '' })
@@ -150,9 +157,12 @@ export default function DbSimulator() {
     showToast(sim.mode === 'free' ? 'Freie Fahrt aktiviert – endlos durch Deutschland.' : 'Fahrplan aktiviert – weiter bis zum Zielbahnhof.')
   }
   const cycleCamera = () => {
-    const next = viewRef.current.camera === 'outside' ? 'cab' : 'outside'
+    const v0 = viewRef.current
+    if (v0.picker || v0.stage === 'setup') return
+    const cur = v0.camera
+    const next = CAM_ORDER[(CAM_ORDER.indexOf(cur) + 1) % CAM_ORDER.length]
     updateView({ camera: next })
-    showToast(next === 'cab' ? 'Führerstand' : 'Außenansicht')
+    showToast(CAM_TOAST[next])
   }
   const toggleSound = () => {
     const next = !viewRef.current.soundOn
@@ -208,11 +218,33 @@ export default function DbSimulator() {
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur) }
   }, [])
 
-  // Simulations- und Zeichenschleife
+  // Simulations- und Zeichenschleife (3D-Engine mit 2D-Fallback)
   useEffect(() => {
     let raf = 0
     let last = performance.now()
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const canvas = canvasRef.current
+
+    // Echte 3D-Engine starten; scheitert WebGL, bleibt der bisherige Canvas-Renderer aktiv.
+    if (canvas && !engineRef.current) {
+      try {
+        engineRef.current = createTrainWorld(canvas)
+        canvas.dataset.engine = '3d'
+      } catch (err) {
+        engineRef.current = null
+        canvas.dataset.engine = '2d'
+        console.warn('3D-Engine konnte nicht gestartet werden – 2D-Fallback aktiv.', err)
+      }
+    }
+
+    if (import.meta.env?.DEV) {
+      window.__dbsSimDebug = () => ({
+        sim: simRef.current ? { ...simRef.current, train: simRef.current.train.id, route: simRef.current.route.id } : null,
+        keys: { ...keysRef.current }, view: { ...viewRef.current, hud: undefined }, rideId: rideIdRef.current,
+      })
+      window.__dbsSimDebug._sim = () => simRef.current
+    }
+
     const step = (sim, dt) => {
       const { train, route, mode } = sim
       const inp = keysRef.current
@@ -246,53 +278,76 @@ export default function DbSimulator() {
       const target = curveTarget(sim.worldMeters, route.seed)
       sim.bendN += (target - sim.bendN) * Math.min(1, dt * 1.5)
     }
+
     const frame = (now) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000)); last = now
-      const v = viewRef.current, s = selRef.current, canvas = canvasRef.current
-      if (canvas) {
-        const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1)
-        if (w > 0 && h > 0) {
-          const sz = sizeRef.current
-          if (sz.w !== w || sz.h !== h || sz.dpr !== dpr) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); sizeRef.current = { w, h, dpr } }
-          const ctx = canvas.getContext('2d')
-          const selTrain = findTrain(s.trainId), selRoute = findRoute(s.routeId)
-          // Auf schmalen Bildschirmen liegt das HUD unten breit über der Szene – dort blenden wir die Zugfront aus.
-          const effCamera = w <= 700 && v.camera === 'outside' ? 'front' : v.camera
-          let drawState
-          if (v.picker || v.stage === 'setup') {
-            drawState = { train: selTrain, route: selRoute, speed: 0, routePos: 0, totalDistance: 0, worldMeters: 1150, bendN: curveTarget(1150, selRoute.seed), camera: effCamera, time: now / 1000, stationName: getNextStop(selRoute, 0, s.mode).next.name, reduceMotion }
-          } else {
-            const sim = simRef.current
-            if (sim) {
-              if (v.stage === 'driving') {
-                step(sim, dt)
-                if (sim.arrived) {
-                  keysRef.current.power = false; keysRef.current.brake = false
-                  updateView({ stage: 'arrived', hud: buildHud(sim) })
-                }
-              }
-              if (now - lastHudRef.current > 60 || sim.arrived) {
-                lastHudRef.current = now
-                const nextHud = buildHud(sim)
-                if (viewRef.current.toast && now > (viewRef.current.toastUntil || 0)) updateView({ hud: nextHud, toast: '' })
-                else updateView({ hud: nextHud })
-              }
-              const info = sim.mode === 'free' && sim.speed >= 20000 ? null : getNextStop(sim.route, sim.routePos, sim.mode)
-              drawState = { ...sim, camera: effCamera, time: now / 1000, stationName: info ? info.next.name : '', reduceMotion }
+      // Simulationszeit läuft in Echtzeit weiter, auch wenn die Bildrate einbricht.
+      // (max. 0,25 s pro Frame, damit ein Tab-Wechsel keinen Sprung erzeugt)
+      const dt = Math.min(0.25, Math.max(0.001, (now - last) / 1000)); last = now
+      const v = viewRef.current, s = selRef.current, cv = canvasRef.current
+      if (!cv) { raf = requestAnimationFrame(frame); return }
+      const selTrain = findTrain(s.trainId), selRoute = findRoute(s.routeId)
+      let drawState = null
+
+      if (v.stage === 'setup') {
+        drawState = {
+          train: selTrain, route: selRoute, mode: s.mode, speed: 0, routePos: 0, totalDistance: 0, topSpeed: 0, elapsed: 0,
+          worldMeters: 1150, bendN: curveTarget(1150, selRoute.seed), doorsOpen: true, lastInput: 'coast',
+          simSeconds: 8 * 3600 + 12 * 60, camera: 'outside', stage: 'setup', picker: true, showcase: true,
+          rideId: rideIdRef.current, reduceMotion, time: now / 1000,
+          stationName: getNextStop(selRoute, 0, s.mode).next.name,
+        }
+      } else {
+        const sim = simRef.current
+        if (sim) {
+          if (v.stage === 'driving' && !v.picker) {
+            step(sim, dt)
+            if (sim.arrived) {
+              keysRef.current.power = false; keysRef.current.brake = false
+              updateView({ stage: 'arrived', hud: buildHud(sim) })
             }
           }
-          if (viewRef.current.toast && now > (viewRef.current.toastUntil || 0)) updateView({ toast: '' })
-          if (drawState && ctx) {
-            ctx.setTransform(sizeRef.current.dpr, 0, 0, sizeRef.current.dpr, 0, 0)
-            renderScene(ctx, w, h, drawState)
-            audioRef.current?.update(drawState.speed / drawState.train.maxSpeed, viewRef.current.stage === 'driving' && !viewRef.current.picker)
+          if (now - lastHudRef.current > 60 || sim.arrived) {
+            lastHudRef.current = now
+            const nextHud = buildHud(sim)
+            if (viewRef.current.toast && now > (viewRef.current.toastUntil || 0)) updateView({ hud: nextHud, toast: '' })
+            else updateView({ hud: nextHud })
+          }
+          const info = sim.mode === 'free' && sim.speed >= 20000 ? null : getNextStop(sim.route, sim.routePos, sim.mode)
+          drawState = {
+            ...sim, camera: viewRef.current.camera, stage: viewRef.current.stage, picker: viewRef.current.picker,
+            showcase: false, rideId: rideIdRef.current, reduceMotion, time: now / 1000,
+            stationName: info ? info.next.name : '',
           }
         }
+      }
+      if (viewRef.current.toast && now > (viewRef.current.toastUntil || 0) && v.stage !== 'setup') updateView({ toast: '' })
+
+      if (drawState) {
+        const eng = engineRef.current
+        if (eng) {
+          eng.render(drawState, dt, now)
+        } else {
+          // 2D-Fallback
+          const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1)
+          if (w > 0 && h > 0) {
+            const sz = sizeRef.current
+            if (sz.w !== w || sz.h !== h || sz.dpr !== dpr) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); sizeRef.current = { w, h, dpr } }
+            const ctx = cv.getContext('2d')
+            const effCamera = w <= 700 && drawState.camera === 'outside' ? 'front' : drawState.camera
+            if (ctx) { ctx.setTransform(sizeRef.current.dpr, 0, 0, sizeRef.current.dpr, 0, 0); renderScene(ctx, w, h, { ...drawState, camera: effCamera }) }
+          }
+        }
+        const playing = viewRef.current.stage === 'driving' && !viewRef.current.picker
+        audioRef.current?.update(drawState.speed / drawState.train.maxSpeed, playing)
       }
       raf = requestAnimationFrame(frame)
     }
     raf = requestAnimationFrame(frame)
-    return () => { cancelAnimationFrame(raf); audioRef.current?.dispose() }
+    return () => {
+      cancelAnimationFrame(raf)
+      if (engineRef.current) { engineRef.current.dispose(); engineRef.current = null }
+      audioRef.current?.dispose()
+    }
   }, [])
 
   const selTrain = findTrain(sel.trainId), selRoute = findRoute(sel.routeId)
@@ -305,7 +360,7 @@ export default function DbSimulator() {
 
   return (
     <div ref={rootRef} className={`dbs stage-${view.stage} ${special ? 'is-special' : ''} cam-${view.camera}`} style={{ '--warp': hud.ratio, '--ratio': hud.ratio }}>
-      <canvas ref={canvasRef} className="dbs-scene" aria-label="Fahrszene: Zug durch Deutschland" />
+      <canvas ref={canvasRef} className="dbs-scene" aria-label="3D-Fahrszene: Zug durch Deutschland" />
       <div className="dbs-shade" aria-hidden="true" />
       {showHud && (
         <>
@@ -322,13 +377,14 @@ export default function DbSimulator() {
                 </button>
                 {train.timeScale > 1 && <span className="dbs-pill static"><span>Zeitraffer ×{train.timeScale}</span></span>}
                 {special && <span className="dbs-pill hot"><span>1.000.000 km/h</span></span>}
+                <span className="dbs-pill static dbs-pill-3d" title="Echtzeit-3D-Engine (Three.js), Ausbau Phase 1"><span>3D · Phase 1</span></span>
               </div>
             </div>
             <div className="dbs-top-right">
               <div className="dbs-tools">
                 <span className="dbs-clock" title="Simulationszeit"><IconClock /><time>{hud.clock}</time></span>
                 <button className="dbs-tool dbs-sound" onClick={toggleSound} aria-label={view.soundOn ? 'Ton ausschalten' : 'Ton einschalten'} title="Ton (M)">{view.soundOn ? <IconVolume /> : <IconVolumeOff />}</button>
-                <button className="dbs-tool dbs-cam" onClick={cycleCamera} title="Kamera wechseln (C)" aria-label="Kamera wechseln"><IconCamera /><span>{view.camera === 'outside' ? 'Außenansicht' : 'Führerstand'}</span></button>
+                <button className="dbs-tool dbs-cam" onClick={cycleCamera} title={`Kamera wechseln (C) · ${CAM_TOAST[view.camera]}`} aria-label="Kamera wechseln"><IconCamera /><span>{CAM_LABEL[view.camera]}</span></button>
                 <button className="dbs-tool round dbs-full" onClick={toggleFullscreen} aria-label="Vollbild" title="Vollbild (F)"><IconExpand /></button>
                 <button className="dbs-tool round" onClick={togglePause} aria-label="Pause" title="Pause (Esc)">{view.stage === 'paused' ? <IconPlay /> : <IconPause />}</button>
               </div>

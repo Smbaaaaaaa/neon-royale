@@ -5,6 +5,7 @@ import { IconClose, IconArrow, IconRail, IconChevron } from './Icons.jsx'
 
 const fmt = (n) => new Intl.NumberFormat('de-DE').format(n)
 const fmt1 = (n) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(n)
+const MODEL_NOTE = { ice4: '3D-Detailmodell', ice3: '3D-Variante', ic2: '3D-Variante, vereinfacht', spezial: '3D-Sondervariante' }
 
 function zeroToMax(t) { const s = t.maxSpeed / t.accel; return s >= 10 ? `${fmt1(s)} s` : `${fmt1(s)} s` }
 function planTime(t, r) {
@@ -20,7 +21,7 @@ export default function SetupModal({ sel, train, route, onChange, onStart, onClo
         <header className="dbs-modal-head">
           <div className="dbs-modal-brand">
             <span className="dbs-modal-mark"><IconRail /></span>
-            <div><small>DB Fernverkehr · Fanprojekt</small><h2 id="dbs-picker-title">Zug &amp; Strecke</h2></div>
+            <div><small>DB Fernverkehr · 3D-Simulator · Fanprojekt</small><h2 id="dbs-picker-title">Zug &amp; Strecke</h2></div>
           </div>
           {canClose && <button className="dbs-modal-close" onClick={onClose} aria-label="Auswahl schließen"><IconClose /></button>}
         </header>
@@ -75,7 +76,7 @@ export default function SetupModal({ sel, train, route, onChange, onStart, onClo
             <div className={`dbs-detail ${train.special ? 'is-special' : ''}`}>
               <div className="dbs-detail-art"><TrainArt train={train} /></div>
               <div className="dbs-detail-info">
-                <small>{train.special ? 'Sonderfahrt · Rekordzug' : `${train.service} · ${route.line}`}</small>
+                <small>{train.special ? 'Sonderfahrt · Rekordzug' : `${train.service} · ${route.line}`} · {MODEL_NOTE[train.id]}</small>
                 <h3>{train.name}</h3>
                 <p>{train.description}</p>
               </div>
@@ -93,7 +94,7 @@ export default function SetupModal({ sel, train, route, onChange, onStart, onClo
   )
 }
 
-const KEYS = [['W / ↑', 'Fahren'], ['S / ↓', 'Bremsen'], ['T', 'Türen'], ['G', 'Fahrplan / Freie Fahrt'], ['C', 'Kamera'], ['M', 'Ton'], ['F', 'Vollbild'], ['Esc', 'Pause']]
+const KEYS = [['W / ↑', 'Fahren'], ['S / ↓', 'Bremsen'], ['T', 'Türen'], ['G', 'Fahrplan / Freie Fahrt'], ['C', 'Kamera wechseln'], ['M', 'Ton'], ['F', 'Vollbild'], ['Esc', 'Pause']]
 
 export function PauseOverlay({ train, route, onResume, onRestart, onPicker }) {
   return (
@@ -104,6 +105,7 @@ export function PauseOverlay({ train, route, onResume, onRestart, onPicker }) {
         <h2 id="dbs-pause-title">Kurze Verschnaufpause.</h2>
         <p className="dbs-overlay-sub">{route.line} · {route.from} → {route.to}</p>
         <div className="dbs-keys">{KEYS.map(([k, v]) => <div key={k}><kbd>{k}</kbd><span>{v}</span></div>)}</div>
+        <p className="dbs-overlay-note">Außenansicht: Szene mit Maus oder Finger ziehen, um den Zug zu umrunden. Mausrad zoomt. Taste C wechselt zwischen Außenansicht, Führerstand und Seitenverfolgung.</p>
         <div className="dbs-overlay-actions">
           <button className="dbs-btn gold" onClick={onResume}>Weiterfahren <span><IconArrow /></span></button>
           <button className="dbs-btn" onClick={onRestart}>Neu starten</button>

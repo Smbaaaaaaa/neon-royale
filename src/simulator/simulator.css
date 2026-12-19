@@ -11,7 +11,11 @@
 .dbs :where(button) { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 .dbs button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .dbs kbd { font-family: 'Inter', system-ui, sans-serif; }
-.dbs-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dbs-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; outline: none; }
+.dbs-scene.is-dragging { cursor: grabbing; }
+.dbs.cam-cab .dbs-scene, .dbs.cam-chase .dbs-scene { cursor: default; }
+.dbs-pill-3d { color: #ffe6a6; border-color: rgba(255, 210, 49, .32); background: rgba(20, 26, 30, .62); letter-spacing: .04em; }
+.dbs-overlay-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 4px; background: rgba(255, 255, 255, .045); border-left: 2px solid rgba(255, 210, 49, .55); font: 500 10.5px/1.5 'Inter', sans-serif; color: rgba(255, 255, 255, .68); }
 .dbs-shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(4, 9, 14, .6) 0%, rgba(4, 9, 14, .14) 19%, rgba(4, 9, 14, 0) 36%, rgba(4, 9, 14, 0) 60%, rgba(4, 9, 14, .42) 84%, rgba(3, 7, 11, .86) 100%); }
 
 /* ---------- Kopfzeile ---------- */
