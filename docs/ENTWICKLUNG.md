@@ -127,9 +127,10 @@ Darstellung nutzen dasselbe Profil:
 - Die Röhre ist ein Bogenprofil (lichte Halbbreite 4,8 m, Kämpferhöhe 2,85 m, Scheitel 7,65 m)
   mit Auskleidung, Betonrippen alle 12 m, Gehwegen, Handläufen, Kabelkanälen, warmen
   Leuchtleisten alle 8 m, Fahrdraht und Aufhängungen. Die Portale haben eine 1,7 m dicke,
-  12,4 m hohe Wand mit Bogenöffnung, vorgeblendetem Bogenkranz, Wangenmauern, kleinen
-  Leuchten und dem Namen des Tunnels als Schild. Das Gesims ist in zwei Wangenkästen links
-  und rechts der Bogenöffnung geteilt und kreuzt die Öffnung nicht.
+  12,4 m hohe Wand mit Bogenöffnung, vorgeblendetem Bogenkranz, Wangenmauern mit
+  Sockelabschluss (4,55 m), kleinen Leuchten und dem Namen des Tunnels als Schild. Ein
+  zusätzliches Schultergesims auf halber Höhe gibt es nicht; die Portalwand bildet die
+  Schulter selbst, die Bogenöffnung bleibt frei.
 - Wasserflächen folgen der Trassenhöhe: Flüsse liegen 1,66 m, Seen 1,70 m unter dem örtlichen
   Gleis. Auf steigenden und fallenden Abschnitten bleiben sie so sichtbar und liegen über dem
   Flussbett bzw. Seegrund.
@@ -137,12 +138,14 @@ Darstellung nutzen dasselbe Profil:
   Punktlicht. Bäume stehen dichter auf dem Tunnelkamm, aber nicht in der Röhre oder vor dem
   Portal (Freihaltung 46 m um den Tunnel, 22 m querab; Kammbäume erst 12 m hinter dem Portal).
 - Kameras: In der Außenansicht blickt die Kamera 270–150 m vor der Einfahrt nach vorn auf
-  Portal und Berg (weicher Blickwechsel um die Kamera herum) und dreht ab 34–10 m vor dem
-  Portal wieder zum Zug. Im Tunnel wechselt sie auf eine schmale Frontansicht in der Röhre,
-  die Verfolgung rückt näher heran; alle Kameras folgen der Längsneigung der Trasse. Der
-  Wechsel ist weich (Beginn 26 m vor dem Portal bis 2 m dahinter, Ausblenden 2 m vor dem Ende
-  bis 28 m danach). Die Fahrplanzeile zeigt den Tunnelnamen bis 28 m vor dem Portal statt der
-  Region.
+  Portal und Berg (weicher Blickwechsel um die Kamera herum), hält die Portalansicht bis 50 m
+  vor dem Portal und dreht auf den letzten 50–28 m in einem kurzen Schwenk zum Zug zurück.
+  Erst danach beginnt die Röhrenblende (26 m vor dem Portal bis 2 m dahinter, Ausblenden 2 m
+  vor dem Ende bis 28 m danach), sodass sich die beiden Blickwechsel nicht überlappen. Im
+  Stand und unter 15 km/h bleibt die normale Zugansicht; voll greift die Portalansicht ab
+  45 km/h. Im Tunnel wechselt die Außenansicht auf eine schmale Frontansicht in der Röhre,
+  die Verfolgung rückt näher heran; alle Kameras folgen der Längsneigung der Trasse. Die
+  Fahrplanzeile zeigt den Tunnelnamen bis 28 m vor dem Portal statt der Region.
 - In den Alpen werden Gebäude und Bauernhöfe nur auf tiefem, wenig geneigtem Gelände gebaut
   (bis 12 m über Gleis, im ±8-m-Umfeld höchstens 4,5 m Unterschied); sonst stünden
   Häuserreihen wie Treppen am Berg.
@@ -286,12 +289,17 @@ Geprüft mit Screenshots (`qa/alpen-*.png`, nicht im Repository) und Debug-Hooks
   Portalwand mit Bogenkranz und Schild, Röhre mit Auskleidung, Rippen, Gehweg, Handlauf,
   Leuchten und Fahrdraht, warmes Licht, Bäume auf dem Kamm. Die Außenansicht zeigt im Tunnel
   die schmale Frontansicht in der Röhre. Nach den Korridor- und Portal-Fixes: Portal 2 ohne
-  Querwand und mit weichen Hängen (Führerstand), sauberes Portal 3 (Führerstand).
-- **Außenansicht bei der Einfahrt (Screenshots):** Standard-Außenkamera auf dem Weg zu Portal 2:
-  bei km 6,44 Blick geradeaus auf Portal, Kamm und Bäume; bei km 6,54 Nahansicht des Portals mit
-  Schild „TUNNEL ISARWINKEL“, freier Bogenöffnung und Blick in die beleuchtete Röhre; bei
-  km 6,565 weicher Übergang zurück zum Zug. Der Blickwechsel läuft als Drehung um die Kamera,
-  ohne Sprung oder Blick durch den Hang.
+  Querwand und mit weichen Hängen (Führerstand), sauberes Portal 3 (Führerstand). Nach dem
+  Entfernen des schwebenden Schultergesimses: Portal 2 aus der Führerstandansicht bei km 6,555
+  mit freier Öffnung, sauberen Wangenmauern und Sockelabschluss.
+- **Außenansicht bei der Einfahrt (Screenshots, pausiert bei 120 km/h):** Standard-Außenkamera
+  auf dem Weg zu Portal 2: bei km 6,44 Blick geradeaus auf Portal, Kamm und Bäume; bei
+  km 6,51 Nahansicht des Portals mit Schild „TUNNEL ISARWINKEL“, freier Bogenöffnung und Blick
+  in die beleuchtete Röhre; bei km 6,53 schräger Blick auf Portal und Hang; bei km 6,54 Schwenk
+  zurück zum Zug; bei km 6,55 normale Zugansicht, kurz bevor die Röhrenblende einsetzt (0,02).
+  Im Stand bei km 6,44 (0 km/h) zeigt die Außenansicht den Zug statt der Portalansicht. Der
+  Schwenk zurück läuft über 22 m und ist bei 120 km/h rund 0,7 s lang; die Röhrenblende
+  beginnt erst danach. Einzelne Frames mitten im Schwenk zeigen den Hang neben dem Gleis.
 - **Wasser:** Ammersee in erhöhter Sicht über dem Bahnhof: Wasserfläche liegt sichtbar im Tal
   (Spiegel 1,70 m unter dem Gleis). Elbe-Brücke auf Hamburg–München bei km 1,45 aus der
   Verfolgung: Fluss Wasser links neben der Brücke sichtbar. Die Wasserhöhen folgen der
@@ -324,12 +332,15 @@ Geprüft mit Screenshots (`qa/alpen-*.png`, nicht im Repository) und Debug-Hooks
   - Am Korridor |d| < 5,2 m gab es an den Portalen Geländelücken, und eine Kammfläche kreuzte
     die Portalwand. Stützstellen an Portalvorder- und -rückseite und eine Prüfung auf Flächen in
     der Torwand schließen das jetzt.
-  - Das Portalgesims kreuzte als durchgehendes Band die Bogenöffnung; jetzt besteht es aus zwei
-    Wangenkästen neben der Öffnung.
+  - Das Portalgesims kreuzte als durchgehendes Band die Bogenöffnung; die geteilte Zwischenlösung
+    schwebte über den Wangenmauern. Jetzt entfällt das Schultergesims ganz, die Öffnung bleibt
+    frei und die Wangenmauern enden mit ihrem Sockelabschluss bei 4,55 m.
   - Neben den Portalen stand eine steile Geländewand am Gleis; der Tunnelhügel läuft quer über
     30 m aus (Prüfung: unter 0,6 m in 6,2 m Abstand).
   - Die Standard-Außenkamera zeigte bei der Einfahrt nur den Zug, nicht das Portal; jetzt blickt
-    sie vor dem Tunnel auf Portal und Berg und dreht danach weich in die Röhrenansicht.
+    sie bei Fahrt auf Portal und Berg. Bei Stillstand, langsamer Fahrt und im kurzen Schwenk
+    zum Zug ist die normale Außenansicht zu sehen; Portal- und Röhrenblende überlappen nicht
+    mehr (vorher drehte die Kamera auf den letzten Metern um etwa 140° in wenigen Frames).
   - Der HUD-Tunnelname endete zu früh (14 m vor dem Portal); jetzt gilt er bis 28 m davor.
   - Bauernhöfe hatten keine Alpengrenze; jetzt gelten dieselben Grenzen wie für andere
     Gebäude in den Alpen.

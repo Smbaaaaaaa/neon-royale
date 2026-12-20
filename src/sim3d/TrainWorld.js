@@ -26,6 +26,11 @@ function tunnelBlendAt(plan, s) {
   }
   return 0
 }
+// Portalansicht in der Außenansicht: Einblenden 270–150 m vor dem Portal, Halten bis 50 m,
+// Zurückdrehen 50–28 m davor. Die Röhrenblende beginnt erst 26 m vor dem Portal, deshalb
+// überlappen sich die beiden Blickwechsel nicht. Im Stand und bei langsamer Fahrt bleibt die
+// normale Zugansicht; die Portalansicht greift erst ab 15 km/h und voll ab 45 km/h.
+const PORTAL_VIEW = { inA: 270, inB: 150, outA: 50, outB: 28, minSpeedKmh: 15, fullSpeedKmh: 45 }
 const mix3 = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t })
 // Blickrichtung in Streckenkoordinaten (Gieren um die Hochachse, Nicken): so lassen sich
 // Blickwechsel (Zug → Portal → Röhre) sauber um die Kamera herum drehen, ohne dass das Ziel
@@ -285,8 +290,12 @@ export function createTrainWorld(canvas) {
       // Portalansicht bei der Einfahrt: Die Außenkamera blickt auf dem Weg zum Tunnel
       // nach vorn auf Portal und Berg und dreht sich erst in der Röhre wieder zum Zug um.
       // So erlebt man Portal und Höhenkamm auch in der Standard-Außenansicht.
+      const speedKmh = Math.max(0, st?.speed || 0)
+      const portalDrive = clamp((speedKmh - PORTAL_VIEW.minSpeedKmh) / (PORTAL_VIEW.fullSpeedKmh - PORTAL_VIEW.minSpeedKmh), 0, 1)
       const pa = (portalT && !isShowcase)
-        ? smoothstep(portalT.s0 - 270, portalT.s0 - 150, worldS) * (1 - smoothstep(portalT.s0 - 34, portalT.s0 - 10, worldS))
+        ? smoothstep(portalT.s0 - PORTAL_VIEW.inA, portalT.s0 - PORTAL_VIEW.inB, worldS)
+          * (1 - smoothstep(portalT.s0 - PORTAL_VIEW.outA, portalT.s0 - PORTAL_VIEW.outB, worldS))
+          * portalDrive
         : 0
       if (pa > 0.001) cl = mix3(cl, { x: -4.6, y: 5.0, z: -13.0 }, pa)
       if (tunnel > 0) cl = mix3(cl, { x: -2.25, y: 2.55, z: -1.6 }, tunnel)
@@ -418,7 +427,7 @@ export function createTrainWorld(canvas) {
     const tunnelBlend = tunnelBlendAt(streamer.plan, worldS)
     let portalT = null
     for (const t of streamer.plan?.tunnels || []) {
-      if (worldS > t.s0 - 270 && worldS <= t.s0 + 4) { portalT = t; break }
+      if (worldS > t.s0 - PORTAL_VIEW.inA && worldS < t.s0 - PORTAL_VIEW.outB) { portalT = t; break }
     }
     updateCamera(pose, st, camMode, ratio, fx, animSec, dtSmooth, isShowcase, tunnelBlend, portalT)
 

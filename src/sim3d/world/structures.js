@@ -250,7 +250,7 @@ function tunnelArchHole(R, spring, bottom) {
   return p
 }
 
-function addTunnelPortal(solid, M, chunk, t, sP, isEntry) {
+function addTunnelPortal(solid, M, chunk, sP, isEntry, name) {
   const cs = chunk.start
   const zP = -(sP - cs)
   const side = isEntry ? 1 : -1 // Außenseite: Einfahrt zeigt nach +z (kleinere Bogenlänge), Ausfahrt nach -z
@@ -283,11 +283,9 @@ function addTunnelPortal(solid, M, chunk, t, sP, isEntry) {
 
   // Dachgesims, Wangenmauern und Sockel
   solid.add(M.tunnelPortalTrim, boxGeo(outerTopHalf * 2 + 0.8, 0.58, depth + 0.8, { y: outerTop + 0.27, z: zP }))
-  // Schultergesims nur auf den beiden Wangen (rechts und links der Bogenöffnung),
-  // damit kein Balken quer durch die Öffnung läuft.
-  const wingW = outerHalf - outerTopHalf + 0.35, wingX = (outerHalf + 0.25 + outerTopHalf - 0.1) / 2
+  // Wangenmauern und Sockel (die Portalwand selbst bildet die Schulter; ein zusätzliches
+  // Gesims auf halber Höhe stünde frei vor der Wand).
   for (const sx of [-1, 1]) {
-    solid.add(M.tunnelPortalTrim, boxGeo(wingW, 0.55, depth + 0.55, { x: sx * wingX, y: outerShoulder + 0.22, z: zP }))
     solid.add(M.tunnelPortal, boxGeo(1.35, 5.6, depth + 0.6, { x: sx * (outerHalf - 0.25), y: 1.55, z: zP }))
     solid.add(M.tunnelPortalTrim, boxGeo(1.75, 0.45, depth + 0.95, { x: sx * (outerHalf - 0.1), y: 4.55, z: zP }))
     // Kleine Leuchte über der Öffnung
@@ -297,7 +295,7 @@ function addTunnelPortal(solid, M, chunk, t, sP, isEntry) {
   // Namensschild über dem Bogen
   const signY = 10.55
   solid.add(M.tunnelPortalTrim, boxGeo(7.8, 1.18, 0.16, { x: 0, y: signY, z: zP + side * (depth / 2 + 0.04) }))
-  solid.add(M.tunnelSign(t.name), planeGeo(7.4, 0.96, {
+  solid.add(M.tunnelSign(name), planeGeo(7.4, 0.96, {
     x: 0, y: signY, z: zP + side * (depth / 2 + 0.135), ry: side > 0 ? 0 : Math.PI,
   }))
 }
@@ -351,8 +349,8 @@ export function addTunnelChunk(solid, M, ctx) {
     }
 
     // Portale: Einfahrt und Ausfahrt gehören jeweils in den Abschnitt, in dem sie liegen
-    if (t.s0 >= cs && t.s0 < ce) addTunnelPortal(solid, M, chunk, t, t.s0, true)
-    if (t.s1 >= cs && t.s1 < ce) addTunnelPortal(solid, M, chunk, t, t.s1, false)
+    if (t.s0 >= cs && t.s0 < ce) addTunnelPortal(solid, M, chunk, t.s0, true, t.name)
+    if (t.s1 >= cs && t.s1 < ce) addTunnelPortal(solid, M, chunk, t.s1, false, t.name)
   }
 }
 
