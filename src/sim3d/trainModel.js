@@ -205,7 +205,8 @@ function createTrainMaterials(liv) {
   mats.skirt = new THREE.MeshStandardMaterial({ color: liv.skirt, roughness: 0.7, metalness: 0.22 })
   mats.steel = new THREE.MeshStandardMaterial({ color: '#3b4248', roughness: 0.42, metalness: 0.72 })
   mats.steelLight = new THREE.MeshStandardMaterial({ color: '#8d979d', roughness: 0.36, metalness: 0.8 })
-  mats.wheel = new THREE.MeshStandardMaterial({ color: '#252a2e', roughness: 0.48, metalness: 0.65 })
+  mats.wheel = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.44, metalness: 0.68, envMapIntensity: 1.0 })
+  mats.rubber = new THREE.MeshStandardMaterial({ color: '#171b1e', roughness: 0.92, metalness: 0.04 })
   mats.glassSide = new THREE.MeshPhysicalMaterial({ color: liv.glassTint, roughness: 0.06, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.85, side: THREE.DoubleSide })
   mats.windshield = new THREE.MeshPhysicalMaterial({ color: liv.hot ? '#1c0a0d' : '#0a141c', roughness: 0.045, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 2.0, transparent: true, opacity: 0.96, side: THREE.DoubleSide, depthWrite: true })
   mats.headLens = new THREE.MeshStandardMaterial({ color: liv.head, emissive: liv.headEmissive, emissiveIntensity: liv.hot ? 3.2 : 2.4, roughness: 0.25, metalness: 0.2 })
@@ -328,6 +329,49 @@ function addBogie(add, mats, zB, body) {
   // Schlingerdämpfer / Kabel
   add(mats.steel, rodGeo([0.85, 0.82, zB - 0.5], [0.85, 0.82, zB + 0.5], 0.035, 5))
   add(mats.steel, rodGeo([-0.85, 0.82, zB - 0.5], [-0.85, 0.82, zB + 0.5], 0.035, 5))
+  // Sekundärfedern, Achslager, Bremszangen und Querstreben als echte 3D-Bauteile
+  for (const sx of [-1, 1]) {
+    for (const dz of [-1.25, 1.25]) {
+      const spring = new THREE.CylinderGeometry(0.13, 0.13, 0.26, 10)
+      add(mats.steelLight, spring.translate(sx * 0.96, 0.79, zB + dz * 0.55))
+      add(mats.trim, new THREE.CylinderGeometry(0.17, 0.17, 0.05, 10).translate(sx * 0.96, 0.65, zB + dz * 0.55))
+      add(mats.steelLight, new THREE.CylinderGeometry(0.15, 0.15, 0.24, 10).rotateZ(Math.PI / 2).translate(sx * 0.9, 0.46, zB + dz))
+      add(mats.trim, boxGeo(0.06, 0.3, 0.14, { x: sx * 0.88, y: 0.56, z: zB + dz + (dz > 0 ? 0.19 : -0.19) }))
+    }
+    add(mats.steel, boxGeo(0.1, 0.12, 2.45, { x: sx * 0.86, y: 0.87, z: zB }))
+    add(mats.steelLight, new THREE.CylinderGeometry(0.055, 0.055, 1.9, 8).rotateX(Math.PI / 2).translate(sx * 0.72, 0.74, zB))
+  }
+  // Querstrebe und Luftfedern in der Mitte
+  add(mats.trim, boxGeo(2.0, 0.18, 0.42, { y: 0.62, z: zB }))
+  for (const sz of [-1, 1]) add(mats.steelLight, new THREE.CylinderGeometry(0.19, 0.19, 0.2, 12).translate(0, 0.8, zB + sz * 0.38))
+}
+
+// ---------- Dachdetails ----------
+function addRoofDetails(add, mats, topY, spec, zList, center = 0) {
+  // Dachgehäuse mit Lüftungsschlitzen, Antennen, Kabelkanälen und Revisionsklappen
+  for (const d of zList) {
+    const zc = d.z + center
+    if (d.ac) {
+      add(mats.roofUnit, boxGeo(1.92, 0.24, d.len, { y: topY + 0.11, z: zc }))
+      add(mats.trim, boxGeo(1.98, 0.05, d.len + 0.08, { y: topY + 0.02, z: zc }))
+      for (let k = 0; k < 5; k++) add(mats.trim, boxGeo(1.5, 0.035, 0.16, { y: topY + 0.248, z: zc - d.len * 0.32 + k * d.len * 0.16 }))
+      for (const sx of [-1, 1]) {
+        add(mats.steelLight, new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12).translate(sx * 0.74, topY + 0.19, zc + d.len * 0.3))
+        for (let k = 0; k < 4; k++) add(mats.trim, boxGeo(0.06, 0.04, 0.36, { x: sx * 0.95, y: topY + 0.12, z: zc - d.len * 0.32 + k * d.len * 0.21 }))
+      }
+    } else {
+      add(mats.roofUnit, boxGeo(1.2, 0.14, d.len, { y: topY + 0.07, z: zc }))
+      add(mats.trim, boxGeo(1.24, 0.035, d.len + 0.06, { y: topY + 0.01, z: zc }))
+      for (const sx of [-1, 1]) add(mats.steelLight, new THREE.CylinderGeometry(0.11, 0.13, 0.1, 10).translate(sx * 0.36, topY + 0.16, zc))
+    }
+  }
+  // Funkantenne und Wirbelstrombremse auf dem Dach
+  add(mats.roofUnit, new THREE.CylinderGeometry(0.19, 0.24, 0.3, 12).translate(0.5, topY + 0.18, center + zList[0].z - 1.0))
+  add(mats.steelLight, new THREE.CylinderGeometry(0.035, 0.05, 0.9, 8).translate(0.5, topY + 0.74, center + zList[0].z - 1.0))
+  add(mats.trim, boxGeo(1.7, 0.16, 0.6, { y: topY + 0.09, z: center + zList[zList.length - 1].z + 0.9 }))
+  for (const sx of [-0.56, -0.28, 0, 0.28, 0.56]) add(mats.steelLight, boxGeo(0.09, 0.03, 0.46, { x: sx, y: topY + 0.18, z: center + zList[zList.length - 1].z + 0.9 }))
+  // Dachlaufsteg
+  for (const sx of [-1, 1]) add(mats.trim, boxGeo(0.1, 0.07, zList[zList.length - 1].z - zList[0].z + 2.0, { x: sx * 0.78, y: topY + 0.075, z: center + (zList[0].z + zList[zList.length - 1].z) / 2 }))
 }
 
 // ---------- Pflichtenheft Wagenende (Frontwagen mit Nase) ----------
@@ -368,6 +412,10 @@ function buildEndCarPackage(spec, mats, liv, M, letteringMat) {
   }
   // Dachkabelkanäle
   for (const sx of [-1, 1]) add(mats.trim, boxGeo(0.12, 0.07, L - nl - 1.8, { x: sx * 0.68, y: topY + 0.075, z: nl + 0.8 + (L - nl - 1.8) / 2 }))
+  addRoofDetails(add, mats, topY, spec, [
+    { z: nl + 3.6, len: 2.6, ac: true }, { z: nl + 8.9, len: 2.9, ac: true },
+    { z: nl + 14.2, len: 1.8, ac: false }, { z: L - 4.4, len: 2.4, ac: true },
+  ])
 
   // Windschutzscheibe + schwarze Maske
   const gz0 = nl * 0.36, gz1 = nl * 0.75
@@ -435,6 +483,10 @@ function buildMiddleCarPackage(spec, mats) {
     for (const dz of [-0.85, 0, 0.85]) add(mats.trim, boxGeo(1.5, 0.03, 0.3, { x: 0, y: topY + 0.172, z: zc + dz }))
   }
   for (const sx of [-1, 1]) add(mats.trim, boxGeo(0.12, 0.07, L - 1.8, { x: sx * 0.68, y: topY + 0.075, z: L / 2 }))
+  addRoofDetails(add, mats, topY, spec, [
+    { z: 7.6, len: 3.0, ac: true }, { z: 14.9, len: 3.0, ac: true },
+    { z: 19.6, len: 1.8, ac: false }, { z: L - 6.2, len: 3.0, ac: true },
+  ], -L / 2)
   for (const zb of [5.0, L - 5.0]) addBogie(add, mats, zb, body)
   for (const sx of [-0.48, 0.48]) add(mats.trim, boxGeo(0.86, 0.38, 3.6, { x: sx, y: 0.53, z: L / 2 }))
   // Kupplungs-/Übergangsrahmen an den Wagenenden
@@ -571,13 +623,24 @@ export function buildTrainView(trainData, M) {
   // Statische Meshes je Wagen
   for (const b of buckets) { addMeshes(b, b.group); root.add(b.group) }
 
-  // Räder als Instanz-Mesh je Wagen
-  const wheelGeoBase = mergeAll([
-    new THREE.CylinderGeometry(0.46, 0.46, 0.14, 22).rotateZ(Math.PI / 2),
-    new THREE.CylinderGeometry(0.31, 0.31, 0.155, 20).rotateZ(Math.PI / 2),
-    new THREE.CylinderGeometry(0.16, 0.16, 0.19, 14).rotateZ(Math.PI / 2),
-  ])
-  const wm = new THREE.Matrix4(), wq = new THREE.Quaternion()
+  // Räder als Instanz-Mesh je Wagen – mit Radscheibe, Nabe, Schrauben und Speichenmarkierung,
+  // damit die Drehung bei jeder Geschwindigkeit sichtbar ist.
+  const wheelGeos = [
+    colorize(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 24).rotateZ(Math.PI / 2), '#23282c'),
+    colorize(new THREE.CylinderGeometry(0.385, 0.385, 0.155, 22).rotateZ(Math.PI / 2), '#7e888e'),
+    colorize(new THREE.CylinderGeometry(0.11, 0.11, 0.21, 14).rotateZ(Math.PI / 2), '#30373c'),
+  ]
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2
+    wheelGeos.push(colorize(new THREE.BoxGeometry(0.17, 0.075, 0.075).translate(0, Math.cos(a) * 0.25, Math.sin(a) * 0.25), '#262c31'))
+    wheelGeos.push(colorize(new THREE.CylinderGeometry(0.04, 0.04, 0.185, 8).rotateZ(Math.PI / 2).translate(0, Math.cos(a) * 0.17, Math.sin(a) * 0.17), '#b8c0c4'))
+  }
+  // ein heller Keil auf der Radscheibe macht die Umdrehung auch aus der Ferne ablesbar
+  wheelGeos.push(colorize(new THREE.BoxGeometry(0.17, 0.12, 0.34).translate(0, 0.31, 0.04), '#c8cfd2'))
+  const wheelGeoBase = mergeAll(wheelGeos)
+  const wm = new THREE.Matrix4(), wq = new THREE.Quaternion(), wp = new THREE.Vector3(), ws = new THREE.Vector3(1, 1, 1)
+  const X_AXIS = new THREE.Vector3(1, 0, 0)
+  const wheelRigs = []
   buckets.forEach((b, ci) => {
     const car = b.car, wheelPos = []
     for (const zb of car.bogies) for (const dz of [-1.25, 1.25]) for (const sx of [-0.7175, 0.7175]) {
@@ -587,16 +650,34 @@ export function buildTrainView(trainData, M) {
       wheelPos.push([sx, 0.46, car.kind === 'rear' ? -zRel : zRel])
     }
     const wheels = new THREE.InstancedMesh(wheelGeoBase.clone(), mats.wheel, wheelPos.length)
-    wheelPos.forEach(([x, y, z], i) => {
-      wq.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (i * 1.37) % (Math.PI * 2))
-      wm.compose(new THREE.Vector3(x, y, z), wq, new THREE.Vector3(1, 1, 1))
+    const base = wheelPos.map(([x, y, z], i) => ({ x, y, z, r0: (i * 0.53) % (Math.PI * 2) }))
+    base.forEach((w, i) => {
+      wq.setFromAxisAngle(X_AXIS, w.r0)
+      wm.compose(wp.set(w.x, w.y, w.z), wq, ws)
       wheels.setMatrixAt(i, wm)
     })
     wheels.instanceMatrix.needsUpdate = true
     wheels.castShadow = true; wheels.receiveShadow = true; wheels.name = 'wheels'
     wheels.computeBoundingSphere?.()
     b.group.add(wheels)
+    wheelRigs.push({ wheels, base, dir: car.kind === 'rear' ? -1 : 1 })
   })
+  let wheelAngle = 0
+  const updateWheels = (speedKmh, dt) => {
+    if (dt <= 0) return
+    // 0,46 m Radradius; leicht gedämpft, damit die Speichen auch bei hohem Tempo ruhig wirken
+    wheelAngle += (Math.min(90, Math.max(0, speedKmh) / 3.6) / 0.46) * dt
+    if (wheelAngle > Math.PI * 200) wheelAngle -= Math.PI * 200
+    for (const rig of wheelRigs) {
+      for (let i = 0; i < rig.base.length; i++) {
+        const w = rig.base[i]
+        wq.setFromAxisAngle(X_AXIS, w.r0 + wheelAngle * rig.dir)
+        wm.compose(wp.set(w.x, w.y, w.z), wq, ws)
+        rig.wheels.setMatrixAt(i, wm)
+      }
+      rig.wheels.instanceMatrix.needsUpdate = true
+    }
+  }
 
   // ---------- Bewegliche Türen (Instanz-Mesh je Wagen) ----------
   const doorItems = [] // { ci, z, side } in wagenlokalen Koordinaten
@@ -717,7 +798,10 @@ export function buildTrainView(trainData, M) {
       cab.group.visible = cabMode
     },
     setDoors(open) { setDoorOpen(open) },
-    update(dt, state, time) { cab.update(dt, state, time) },
+    update(dt, state, time) {
+      cab.update(dt, state, time)
+      updateWheels(state?.speed ?? 0, dt)
+    },
     setSpecialFx(ratio) { glowMat.opacity = 0.82 + Math.min(0.18, ratio * 0.18) },
     dispose() {
       root.traverse(o => {

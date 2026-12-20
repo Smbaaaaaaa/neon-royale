@@ -453,6 +453,8 @@ export function createTrainWorld(canvas) {
       if (envKey !== lastEnvKey) { lastEnvKey = envKey; env.applyProfile(curProfile, envKey) }
       else env.applyProfile(curProfile, '')
     }
+    M.uniforms.windTime.value = animSec
+    M.uniforms.waterTime.value = animSec
     env.update(camera, focus, new THREE.Vector3(fwd.x, 0, fwd.z), animSec)
 
     // Geschwindigkeitsstreifen

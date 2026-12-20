@@ -16,12 +16,14 @@ export function createSharedMaterials(renderer) {
   const texTactile = makeTactileTexture(); texTactile.anisotropy = aniso
   const texStone = makeStoneTexture(); texStone.anisotropy = aniso; texStone.repeat.set(5, 4)
   const texStoneWarm = makeStoneTexture('#c8b59d'); texStoneWarm.anisotropy = aniso; texStoneWarm.repeat.set(6, 3)
+  const uniforms = { windTime: { value: 0 }, waterTime: { value: 0 } }
 
   const M = {
     textures: { texGround, texBallast, texConcrete, texTactile, texStone, texStoneWarm },
     terrain: new THREE.MeshStandardMaterial({ vertexColors: true, map: texGround, roughness: 1, metalness: 0 }),
-    water: new THREE.MeshStandardMaterial({ color: '#3f6f86', roughness: 0.14, metalness: 0.25, envMapIntensity: 1.35, side: THREE.DoubleSide }),
-    ballast: new THREE.MeshStandardMaterial({ map: texBallast, color: '#c9c5bc', roughness: 0.96, metalness: 0.02 }),
+    uniforms,
+    water: new THREE.MeshStandardMaterial({ color: '#3d6f88', roughness: 0.12, metalness: 0.28, envMapIntensity: 1.55, side: THREE.DoubleSide }),
+    ballast: new THREE.MeshStandardMaterial({ map: texBallast, color: '#ded9cf', roughness: 0.97, metalness: 0.02 }),
     rail: new THREE.MeshStandardMaterial({ color: '#c4cbd1', roughness: 0.2, metalness: 0.96, envMapIntensity: 1.25 }),
     railRust: new THREE.MeshStandardMaterial({ color: '#6f5a4b', roughness: 0.8, metalness: 0.35 }),
     sleeper: new THREE.MeshStandardMaterial({ color: '#a09c94', roughness: 0.92, metalness: 0.02 }),
@@ -49,7 +51,7 @@ export function createSharedMaterials(renderer) {
     lampCool: new THREE.MeshStandardMaterial({ color: '#f4fbff', emissive: '#d9ecff', emissiveIntensity: 1.5, roughness: 0.4 }),
     trashBin: new THREE.MeshStandardMaterial({ color: '#35434c', roughness: 0.55, metalness: 0.45 }),
     trunk: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0 }),
-    foliage: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0 }),
+    foliage: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92, metalness: 0 }),
     settlement: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide }),
     whitePlate: new THREE.MeshBasicMaterial({ color: '#f2f1eb', side: THREE.DoubleSide }),
     settlementWindows: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.6, envMapIntensity: 1.15, side: THREE.DoubleSide }),
@@ -80,6 +82,52 @@ export function createSharedMaterials(renderer) {
     tunnelPortalTrim: new THREE.MeshStandardMaterial({ map: texConcrete, color: '#d3cfc4', roughness: 0.86, metalness: 0.02 }),
     tunnelLamp: new THREE.MeshBasicMaterial({ color: '#ffe7b5', toneMapped: false }),
   }
+  // ---------- Wasser-Shader: sanfte, bewegte Wellen auf der Reflexionsfläche ----------
+  M.water.onBeforeCompile = (shader) => {
+    shader.uniforms.uWaterTime = uniforms.waterTime
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWaterPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWaterPos = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWaterPos;\nuniform float uWaterTime;')
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        {
+          vec2 wp = vWaterPos.xz;
+          float t = uWaterTime;
+          float dx = cos(wp.x * 0.34 + wp.y * 0.13 + t * 1.20) * 0.030 + cos(wp.x * 0.85 - wp.y * 0.51 + t * 2.10) * 0.018 + cos(wp.x * 2.3 + wp.y * 1.7 - t * 3.0) * 0.007;
+          float dz = cos(wp.y * 0.41 - wp.x * 0.17 + t * 1.05) * 0.028 + cos(wp.y * 0.93 + wp.x * 0.47 - t * 1.75) * 0.018 + cos(wp.y * 2.6 - wp.x * 1.9 + t * 2.8) * 0.006;
+          vec3 wn = mat3(viewMatrix) * vec3(dx, 0.0, dz);
+          normal = normalize(normal + wn);
+        }`)
+  }
+  M.water.customProgramCacheKey = () => 'db-water-ripple-v1'
+
+  // ---------- Vegetations-Shader: Windbewegung für Baumkronen, Nadelbäume und Büsche ----------
+  M.foliage.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = uniforms.windTime
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nvarying float vWindShade;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          #ifdef USE_INSTANCING
+            vec4 windWorld = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          #else
+            vec4 windWorld = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          #endif
+          float ph = windWorld.x * 0.23 + windWorld.z * 0.19;
+          float gust = 0.65 + 0.35 * sin(uWindTime * 0.43 + windWorld.x * 0.013 + windWorld.z * 0.011);
+          float sway = (sin(uWindTime * 1.55 + ph) * 0.075 + sin(uWindTime * 2.75 + ph * 2.1 + transformed.y * 0.8) * 0.032) * gust;
+          float bend = clamp(transformed.y * 0.55 + 0.55, 0.0, 1.0);
+          transformed.x += sway * bend;
+          transformed.z += sway * 0.45 * bend;
+          vWindShade = 0.5 + 0.5 * sin(uWindTime * 1.1 + ph * 1.7);
+        }`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vWindShade;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 0.96 + 0.07 * vWindShade;')
+  }
+  M.foliage.customProgramCacheKey = () => 'db-foliage-wind-v1'
+
   M.tunnelSignMats = new Map()
   M.tunnelSign = (name) => {
     if (!M.tunnelSignMats.has(name)) {

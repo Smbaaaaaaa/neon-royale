@@ -36,17 +36,27 @@ void main() {
   float sd = max(dot(d, normalize(sunDir)), 0.0);
   col += sunColor * (pow(sd, 1200.0) * 3.0 + pow(sd, 48.0) * 0.22 + pow(sd, 5.0) * 0.10);
   if (d.y > 0.0) {
-    vec2 uv = d.xz / (d.y + 0.24) * 0.85 + vec2(time * 0.005, time * 0.0016);
-    float n = fbm(uv * 1.45);
-    float detail = fbm(uv * 3.7 + 4.0);
-    float shape = n * 0.72 + detail * 0.28;
-    float c1 = smoothstep(1.02 - cloudAmount, 1.02 - cloudAmount + 0.22, shape);
-    float c2 = smoothstep(1.10 - cloudAmount, 1.30 - cloudAmount, shape);
-    float horizonFade = smoothstep(0.015, 0.20, d.y);
+    // zwei Wolkenschichten: große Haufenwolken tief unten, zarte Schleier hoch oben
+    vec2 flow = vec2(time * 0.0055, time * 0.0018);
+    vec2 uv = d.xz / (d.y + 0.26) * 0.82 + flow;
+    float n = fbm(uv * 1.42);
+    float detail = fbm(uv * 3.9 + 4.0);
+    float shape = n * 0.74 + detail * 0.26;
+    float cov = 1.08 - cloudAmount * 0.92;
+    float c1 = smoothstep(cov, cov + 0.15, shape);
+    float c2 = smoothstep(cov + 0.07, cov + 0.27, shape + detail * 0.10);
+    // hohe Cirrusstreifen
+    vec2 uv2 = uv * vec2(0.52, 1.55) + vec2(3.1, -1.7);
+    float cirrus = smoothstep(0.60, 0.86, fbm(uv2 * 1.6 + fbm(uv * 0.9) * 0.8));
+    float horizonFade = smoothstep(0.015, 0.18, d.y);
     float cloud = c1 * horizonFade;
-    vec3 cCol = mix(cloudShade, cloudColor, clamp(c2 * 0.75 + (1.0 - horizonFade) * 0.2 + pow(max(dot(d, normalize(sunDir)), 0.0), 3.0) * 0.35, 0.0, 1.0));
-    col = mix(col, cCol, cloud * 0.88);
-    col = mix(col, horizonColor, (1.0 - smoothstep(0.0, 0.12, d.y)) * 0.30);
+    float sunGlow = pow(max(dot(d, normalize(sunDir)), 0.0), 3.0);
+    vec3 cCol = mix(cloudShade, cloudColor, clamp(c2 * 0.82 + (1.0 - horizonFade) * 0.22 + sunGlow * 0.32, 0.0, 1.0));
+    col = mix(col, cCol, cloud * 0.84);
+    col = mix(col, cloudColor, cirrus * horizonFade * 0.20);
+    col = mix(col, horizonColor, (1.0 - smoothstep(0.0, 0.14, d.y)) * 0.34);
+    // warmer Dunstsaum über dem Horizont
+    col += vec3(0.035, 0.026, 0.012) * (1.0 - smoothstep(0.0, 0.26, d.y)) * (0.35 + sunGlow);
   }
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -148,7 +158,11 @@ export function createEnvironment(renderer, scene, { shadowSize = 2048 } = {}) {
     const S = P.sky
     currentProfile = P
     const u = sky.material.uniforms
-    u.topColor.value.set(S.top); u.horizonColor.value.set(S.horizon); u.groundColor.value.set(S.ground)
+    // Klarer, blauer Himmel zum Horizont hin – der warme Sonnensaum bleibt als eigener Dunst erhalten
+    const hCol = mixHex(S.horizon, S.top, 0.42)
+    u.topColor.value.set(mixHex(S.top, '#2f6fb5', 0.35))
+    u.horizonColor.value.set(mixHex(hCol, '#b9d6ea', 0.30))
+    u.groundColor.value.set(S.ground)
     u.sunColor.value.set(S.sunColor); u.cloudColor.value.set(S.cloudColor); u.cloudShade.value.set(S.cloudShade)
     u.cloudAmount.value = S.cloudAmount
     const ce = Math.cos(S.sunEl)

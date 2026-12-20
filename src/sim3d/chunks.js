@@ -145,6 +145,26 @@ function addTrack(group, chunk, M) {
   sleepers.receiveShadow = true; sleepers.name = 'sleepers'
   sleepers.computeBoundingSphere?.()
   group.add(sleepers)
+
+  // Schienenbefestigung: vier Klemmplatten je Schwelle als eigene Instanzen
+  const clipParts = []
+  for (const sx of [-0.7175, 0.7175]) for (const dz of [-0.17, 0.17]) {
+    clipParts.push(boxGeo(0.15, 0.05, 0.12, { x: sx, y: 0.025, z: dz }))
+    clipParts.push(boxGeo(0.06, 0.06, 0.09, { x: sx, y: 0.06, z: dz }))
+  }
+  const clips = new THREE.InstancedMesh(mergeAll(clipParts), M.steel, count)
+  for (let i = 0; i < count; i++) {
+    const u = 0.35 + i * spacing
+    const p = arcPoint(kappa, u, 0)
+    pos.set(p.x, -0.147, p.z)
+    quat.setFromAxisAngle(Y_AXIS, -p.h)
+    mat4.compose(pos, quat, scale)
+    clips.setMatrixAt(i, mat4)
+  }
+  clips.instanceMatrix.needsUpdate = true
+  clips.receiveShadow = true; clips.name = 'rail-clips'
+  clips.computeBoundingSphere?.()
+  group.add(clips)
 }
 
 // ---------- Oberleitung (folgt der Kurve, setzt an Tunneln aus) ----------
@@ -228,45 +248,81 @@ function addCatenary(group, chunk, M, withMast, plan) {
 }
 
 // ---------- Bäume & Sträucher ----------
-let _foliageGeo = null, _coniferGeo = null, _trunkGeo = null, _bushGeo = null
+let _foliageGeo = null, _poplarGeo = null, _coniferGeo = null, _trunkGeo = null, _bushGeo = null
 function shared(geo) { geo.userData.shared = true; return geo }
+function lumpyBlob(x, y, z, sx, sy, sz, seed, detail = 1) {
+  const g = new THREE.IcosahedronGeometry(1, detail)
+  const pos = g.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i)
+    // zwei Frequenzen: grobe Asymmetrie + feine Blattbüschel
+    const n = 1 + (hash(i * 3.7 + seed * 9.1) - 0.5) * 0.26 + Math.sin(px * 4.1 + py * 3.3 + seed) * 0.07
+    pos.setXYZ(i, px * n * sx + x, py * n * sy + y, pz * n * sz + z)
+  }
+  g.computeVertexNormals()
+  return g
+}
+// Laubbaum: vielteilige, asymmetrische Krone mit unteren und oberen Blattballen
 function getFoliageGeo() {
   if (_foliageGeo) return _foliageGeo
   const blobs = [
-    [0, 0, 0, 1.0, 0.92, 1.0], [0.56, 0.18, 0.18, 0.72, 0.68, 0.72], [-0.5, 0.22, -0.16, 0.78, 0.72, 0.76],
-    [0.06, 0.52, 0.34, 0.66, 0.62, 0.66], [-0.12, 0.36, -0.5, 0.68, 0.6, 0.68], [0.22, -0.3, -0.36, 0.7, 0.6, 0.7],
-  ].map(([x, y, z, sx, sy, sz]) => {
-    const g = new THREE.IcosahedronGeometry(1, 1)
-    const pos = g.attributes.position
-    for (let i = 0; i < pos.count; i++) {
-      const n = 1 + (hash(i * 3.7 + x * 9.1 + y * 4.3) - 0.5) * 0.22
-      pos.setXYZ(i, pos.getX(i) * n * sx + x, pos.getY(i) * n * sy + y, pos.getZ(i) * n * sz + z)
-    }
-    g.computeVertexNormals()
-    return g
-  })
+    [0.00, 0.05, 0.00, 0.95, 0.90, 0.95], [0.62, 0.12, 0.22, 0.68, 0.62, 0.66], [-0.56, 0.18, -0.18, 0.72, 0.66, 0.70],
+    [0.10, 0.56, 0.30, 0.64, 0.56, 0.62], [-0.22, 0.50, -0.46, 0.66, 0.58, 0.64], [0.26, -0.28, -0.42, 0.68, 0.56, 0.66],
+    [-0.38, -0.24, 0.42, 0.70, 0.58, 0.68], [0.52, -0.16, 0.46, 0.54, 0.48, 0.54], [-0.08, 0.82, -0.08, 0.50, 0.44, 0.50],
+  ].map(([x, y, z, sx, sy, sz], i) => lumpyBlob(x, y, z, sx, sy, sz, i * 1.7 + 0.4))
   _foliageGeo = shared(mergeAll(blobs))
   return _foliageGeo
 }
+// Säulenpappel / schmale Laubbaumart: hoch und schmal, mit gestufter Krone
+function getPoplarGeo() {
+  if (_poplarGeo) return _poplarGeo
+  const blobs = [
+    [0.00, -1.25, 0.00, 0.72, 0.55, 0.70], [0.10, -0.75, 0.08, 0.86, 0.62, 0.82], [-0.08, -0.22, -0.05, 0.92, 0.68, 0.88],
+    [0.06, 0.35, 0.04, 0.82, 0.62, 0.80], [-0.04, 0.85, -0.04, 0.65, 0.55, 0.64], [0.02, 1.28, 0.02, 0.42, 0.44, 0.42],
+  ].map(([x, y, z, sx, sy, sz], i) => lumpyBlob(x, y, z, sx, sy, sz, i * 2.3 + 7.1))
+  _poplarGeo = shared(mergeAll(blobs))
+  return _poplarGeo
+}
+// Fichte/Tanne: fünf unregelmäßige, überhängende Nadelquirl-Etagen, auf Höhe 0..1 normiert
 function getConiferGeo() {
   if (_coniferGeo) return _coniferGeo
-  _coniferGeo = shared(mergeAll([
-    new THREE.ConeGeometry(0.95, 1.35, 7).translate(0, 0.55, 0),
-    new THREE.ConeGeometry(0.75, 1.25, 7).translate(0, 1.12, 0),
-    new THREE.ConeGeometry(0.52, 1.15, 7).translate(0, 1.68, 0),
-    new THREE.ConeGeometry(0.32, 0.95, 7).translate(0, 2.15, 0),
-  ]))
+  const tiers = []
+  const defs = [[0.50, 0.42, 0.10], [0.43, 0.40, 0.28], [0.35, 0.38, 0.46], [0.27, 0.36, 0.64], [0.18, 0.34, 0.82]]
+  defs.forEach(([r, h, yBase], ti) => {
+    const g = new THREE.ConeGeometry(r, h, 9, 2, false)
+    const pos = g.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i)
+      const ang = Math.atan2(pz, px)
+      const rim = 1 - Math.abs(py) / (h * 0.5) // 1 am unteren Rand
+      const jag = 1 + (0.13 * Math.sin(ang * 3 + ti * 1.7) + (hash(i * 5.3 + ti * 9.7) - 0.5) * 0.16) * rim
+      const droop = -Math.max(0, -py / (h * 0.5)) * 0.035 * (ti < 3 ? 1.3 : 0.8) * (0.6 + hash(i * 2.1 + ti) * 0.6)
+      pos.setXYZ(i, px * jag, py + droop, pz * jag)
+    }
+    g.computeVertexNormals()
+    g.translate(0, yBase + h * 0.5, 0)
+    tiers.push(g)
+  })
+  _coniferGeo = shared(mergeAll(tiers))
   return _coniferGeo
 }
+// Stamm mit drei sichtbaren Hauptästen (wird je Baum in der Höhe skaliert)
 function getTrunkGeo() {
-  if (!_trunkGeo) _trunkGeo = shared(new THREE.CylinderGeometry(0.11, 0.19, 1, 6).translate(0, 0.5, 0))
+  if (_trunkGeo) return _trunkGeo
+  const parts = [new THREE.CylinderGeometry(0.085, 0.20, 1, 7).translate(0, 0.5, 0)]
+  parts.push(rodGeo([0, 0.56, 0], [0.40, 0.88, 0.12], 0.052, 5))
+  parts.push(rodGeo([0, 0.64, 0], [-0.38, 0.94, -0.08], 0.048, 5))
+  parts.push(rodGeo([0, 0.72, 0], [0.06, 0.97, -0.36], 0.042, 5))
+  _trunkGeo = shared(mergeAll(parts))
   return _trunkGeo
 }
 function getBushGeo() {
   if (_bushGeo) return _bushGeo
-  const a = new THREE.IcosahedronGeometry(1, 1); a.scale(1.0, 0.68, 0.95).translate(0, 0.55, 0)
-  const b = new THREE.IcosahedronGeometry(0.72, 1).translate(0.55, 0.42, 0.15)
-  _bushGeo = shared(mergeAll([a, b]))
+  const parts = [
+    lumpyBlob(0, 0.42, 0, 1.0, 0.62, 0.95, 1.2), lumpyBlob(0.58, 0.32, 0.16, 0.70, 0.52, 0.68, 4.8),
+    lumpyBlob(-0.52, 0.30, -0.12, 0.66, 0.48, 0.64, 8.3), lumpyBlob(0.08, 0.58, -0.34, 0.56, 0.44, 0.54, 12.1),
+  ]
+  _bushGeo = shared(mergeAll(parts))
   return _bushGeo
 }
 function addInstances(group, geo, material, items, { cast = true, receive = false, name = 'instances' } = {}) {
@@ -293,9 +349,9 @@ function addVegetation(group, chunk, ctx, P, seed) {
   const { kappa, index, start } = chunk
   const rng = mulberry32(index * 7919 + Math.round(seed * 1000) + 55)
   const data = plan.chunkData(index)
-  const trunks = [], crowns = [], conifers = [], bushes = []
+  const trunks = [], crowns = [], poplars = [], conifers = [], bushes = []
   const leafCols = P.leaves
-  const count = Math.round(P.treeDensity * 1.9)
+  const count = Math.round(P.treeDensity * 2.35)
   const addTree = (u, d, coniferBoost = 0, sizeBoost = 1) => {
     const ad = Math.abs(d)
     if (ad < 11.5) return
@@ -309,19 +365,33 @@ function addVegetation(group, chunk, ctx, P, seed) {
     const p = arcPoint(kappa, u, d)
     const yaw = rng() * Math.PI * 2
     const isConifer = rng() < clamp((P.conifer || 0.2) + coniferBoost, 0, 1)
+    const leaf = leafCols[Math.floor(rng() * leafCols.length)]
     if (isConifer) {
-      const R = (1.45 + rng() * 0.95) * sizeBoost, H = (2.0 + rng() * 0.95) * sizeBoost
-      const trunkH = 2.2 + rng() * 1.6
-      trunks.push({ x: p.x, y: ground, z: p.z, yaw, sx: 1.1, sy: trunkH, sz: 1.1, color: '#5a4332', shade: 0.86 + rng() * 0.2 })
-      conifers.push({ x: p.x, y: ground + trunkH * 0.5, z: p.z, yaw, sx: R, sy: R * H * 0.62, sz: R, color: P.forest, shade: 0.8 + rng() * 0.34 })
+      // Fichte/Tanne: schlanker Stamm, breite untere Äste, spitz zulaufende Krone
+      const R = (1.35 + rng() * 0.80) * sizeBoost, H = (4.6 + rng() * 3.6) * sizeBoost
+      const trunkH = H * (0.34 + rng() * 0.1)
+      trunks.push({ x: p.x, y: ground, z: p.z, yaw, sx: 0.95, sy: H * 0.86, sz: 0.95, color: '#5a4332', shade: 0.82 + rng() * 0.2 })
+      const needle = ['#2c5038', '#346042', '#3d6a45', '#294a36'][Math.floor(rng() * 4)]
+      conifers.push({ x: p.x, y: ground + trunkH, z: p.z, yaw, sx: R, sy: H * 0.80, sz: R, color: needle, shade: 0.86 + rng() * 0.26 })
+    } else if (rng() < 0.16) {
+      // Säulenpappel: hohe, schmale Krone – belebt Feldraine und Ufer
+      const R = (1.15 + rng() * 0.55) * sizeBoost, H = (6.2 + rng() * 3.0) * sizeBoost
+      const trunkH = H * 0.38
+      trunks.push({ x: p.x, y: ground, z: p.z, yaw, sx: 0.95, sy: H * 0.62, sz: 0.95, color: '#5c4635', shade: 0.86 + rng() * 0.18 })
+      poplars.push({
+        x: p.x, y: ground + trunkH + R * 1.22, z: p.z, yaw,
+        sx: R * (0.86 + rng() * 0.16), sy: R * (1.7 + rng() * 0.35), sz: R * (0.86 + rng() * 0.16),
+        color: leafCols[Math.floor(rng() * leafCols.length)], shade: 0.94 + rng() * 0.22,
+      })
     } else {
-      const R = (2.0 + rng() * 1.5) * sizeBoost, H = (2.6 + rng() * 2.1) * sizeBoost
-      const trunkH = H * 0.82 + R * 0.4
-      trunks.push({ x: p.x, y: ground, z: p.z, yaw, sx: 1.25 + R * 0.13, sy: trunkH, sz: 1.25 + R * 0.13, color: '#5c4635', shade: 0.84 + rng() * 0.22 })
+      // Laubbaum: breite, vielteilige Krone mit sichtbarem Stamm und Ästen
+      const R = (2.15 + rng() * 1.55) * sizeBoost, H = (2.8 + rng() * 2.2) * sizeBoost
+      const trunkH = H * 0.82 + R * 0.32
+      trunks.push({ x: p.x, y: ground, z: p.z, yaw, sx: 1.05 + R * 0.11, sy: trunkH + R * 0.15, sz: 1.05 + R * 0.11, color: '#5c4635', shade: 0.84 + rng() * 0.22 })
       crowns.push({
         x: p.x, y: ground + H * 0.82 + R * 0.18, z: p.z, yaw,
-        sx: R * (0.9 + rng() * 0.22), sy: R * (0.8 + rng() * 0.22), sz: R * (0.9 + rng() * 0.22),
-        color: leafCols[Math.floor(rng() * leafCols.length)], shade: 0.84 + rng() * 0.3,
+        sx: R * (0.92 + rng() * 0.20), sy: R * (0.82 + rng() * 0.20), sz: R * (0.92 + rng() * 0.20),
+        color: leaf, shade: 0.86 + rng() * 0.30,
       })
     }
   }
@@ -379,6 +449,7 @@ function addVegetation(group, chunk, ctx, P, seed) {
   }
   addInstances(group, getTrunkGeo(), ctx.M.trunk, trunks, { cast: true, name: 'tree-trunks' })
   addInstances(group, getFoliageGeo(), ctx.M.foliage, crowns, { cast: true, name: 'tree-crowns' })
+  addInstances(group, getPoplarGeo(), ctx.M.foliage, poplars, { cast: true, name: 'tree-poplars' })
   addInstances(group, getConiferGeo(), ctx.M.foliage, conifers, { cast: true, name: 'tree-conifers' })
   addInstances(group, getBushGeo(), ctx.M.foliage, bushes, { cast: false, name: 'bushes' })
 }

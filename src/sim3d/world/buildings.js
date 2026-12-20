@@ -15,6 +15,17 @@ const STYLES = {
   city: { walls: ['#cfc7ba', '#b8b0a5', '#a9a39a', '#dad3c7', '#9c8f82', '#c2b8ab'], roofs: ['#4a4d50', '#3d4144', '#56595b', '#464240'], trim: '#8f867b' },
   chalet: { walls: ['#f0e9dc', '#e6d9c3', '#d9c6aa', '#f4efe6', '#c9a882'], roofs: ['#5c4436', '#6a4b39', '#4d4038', '#7a5841'], trim: '#6b4a35' },
 }
+// Städte mit eigenem Charakter: Fassaden- und Dachpaletten nach Vorbild
+const CITY_STYLES = {
+  frankfurt: { walls: ['#c9c4bc', '#b4b1ac', '#d5d0c6', '#9d9a96', '#c2bcb2', '#aeb3b6'], roofs: ['#4a4e52', '#3f4347', '#55595c', '#484440'], trim: '#dedad2' },
+  muenchen: { walls: ['#efe4cc', '#ecd8b6', '#f3ecde', '#e6cda6', '#d9c8ac', '#cfd3bd', '#e8d4bd'], roofs: ['#8c4434', '#9b4d39', '#7c3e31', '#6d4138', '#874b3a'], trim: '#f7f1e5' },
+  berlin: { walls: ['#dcd5c7', '#c8bfb1', '#bdb4a6', '#e5dfd2', '#b3a99b', '#c4c5c0', '#a89e90', '#d2c8b8'], roofs: ['#494d50', '#3e4245', '#565a5d', '#44403d'], trim: '#ebe5d8' },
+  hamburg: { walls: ['#a85a48', '#b86851', '#934b3e', '#e8dfd0', '#d8cbb8', '#c97960', '#f0e9dd'], roofs: ['#4e4f52', '#5b4138', '#41605b', '#3f4447', '#6b473a'], trim: '#f1ebdf' },
+  koeln: { walls: ['#e6dac4', '#dcc9ab', '#efe7d8', '#cdbba0', '#d4c7b8', '#bfaa90'], roofs: ['#4c4f52', '#5e443b', '#6b4a3c', '#424649', '#3f5b57'], trim: '#f4eee2' },
+  stuttgart: { walls: ['#e8dfce', '#d9cebb', '#efe9dc', '#c9bca8', '#d6c2a6', '#bfb8ac'], roofs: ['#7a4a3c', '#875341', '#594c46', '#6d4137'], trim: '#f2ede2' },
+  karlsruhe: { walls: ['#f0e7d2', '#e9dcc0', '#f4efe4', '#dfd1b6', '#e8d9c8', '#d6cdbc'], roofs: ['#8a4e3d', '#7d4638', '#965845', '#5c4a43'], trim: '#faf5ea' },
+}
+
 const BLOCK_WALLS = ['#d7d1c6', '#c3bbaf', '#b6b1a8', '#ded8cc', '#a99a8b', '#c8c2b8', '#9fa3a3', '#cfc2b0', '#b4bcc2']
 const BLOCK_ROOFS = ['#4a4d50', '#3d4144', '#56595b', '#3a3d40']
 const GLASS = ['#3c5a70', '#2f4a5f', '#48687d', '#365268', '#54738a']
@@ -29,7 +40,7 @@ function addFoundation(solid, M, mat4, w, dp, gMin, gMax) {
   g.applyMatrix4(mat4); solid.add(M.settlement, g)
 }
 
-function addWindows(solid, M, mat4, { w, dp, h, floors, front = true, sides = true, warm = 0.06, band = false }) {
+function addWindows(solid, M, mat4, { w, dp, h, floors, front = true, sides = true, warm = 0.06, band = false, trim = null, shutters = false }) {
   const rows = Math.max(1, floors)
   const rowH = Math.min(3.1, (h - 1.3) / rows)
   for (let r = 0; r < rows; r++) {
@@ -55,6 +66,20 @@ function addWindows(solid, M, mat4, { w, dp, h, floors, front = true, sides = tr
       if (front) for (const sz of [-1, 1]) {
         const g = planeGeo(0.92, 1.2, { x, y, z: sz * (dp / 2 + 0.045), ry: sz > 0 ? 0 : Math.PI, c: lit })
         g.applyMatrix4(mat4); solid.add(M.settlementWindows, g)
+        // echte Fensterrahmen: Simse, Sturz und Sprosse als 3D-Bauteile
+        const fz = sz * (dp / 2 + 0.075), fc = trim || '#d9d2c4'
+        const sill = boxGeo(1.14, 0.075, 0.11, { x, y: y - 0.66, z: fz, c: fc }); sill.applyMatrix4(mat4); solid.add(M.settlement, sill)
+        const lintel = boxGeo(1.10, 0.065, 0.085, { x, y: y + 0.65, z: fz, c: fc }); lintel.applyMatrix4(mat4); solid.add(M.settlement, lintel)
+        const mull = boxGeo(0.055, 1.24, 0.07, { x, y, z: sz * (dp / 2 + 0.07), c: shadeHex(fc, 0.88) }); mull.applyMatrix4(mat4); solid.add(M.settlement, mull)
+        if (shutters) {
+          // aufklappbare Fensterläden links und rechts (typisch deutsch, als 3D-Bretter)
+          const shC = hash(x * 2.7 + r * 5.3 + w) < 0.42 ? '#506b58' : hash(x * 1.3 + r * 2.1) < 0.5 ? '#7b5a43' : '#6d7f8a'
+          for (const sx of [-1, 1]) {
+            const panel = boxGeo(0.28, 1.26, 0.065, { x: x + sx * 0.73, y, z: sz * (dp / 2 + 0.072), c: shC }); panel.applyMatrix4(mat4); solid.add(M.settlement, panel)
+            const brace = boxGeo(0.22, 0.07, 0.085, { x: x + sx * 0.73, y: y + 0.3, z: sz * (dp / 2 + 0.072), c: shadeHex(shC, 0.8) }); brace.applyMatrix4(mat4); solid.add(M.settlement, brace)
+            const brace2 = boxGeo(0.22, 0.07, 0.085, { x: x + sx * 0.73, y: y - 0.3, z: sz * (dp / 2 + 0.072), c: shadeHex(shC, 0.8) }); brace2.applyMatrix4(mat4); solid.add(M.settlement, brace2)
+          }
+        }
       }
     }
     if (sides) {
@@ -103,14 +128,53 @@ function addHouse(solid, M, mat4, rr, o) {
     add(M.settlement, box(0.12, 0.8, 0.12, { x: -w * 0.4, y: h * 0.52 + 0.38, z: hd + 0.38, c: '#6b4a35' }))
     add(M.settlement, box(0.12, 0.8, 0.12, { x: w * 0.4, y: h * 0.52 + 0.38, z: hd + 0.38, c: '#6b4a35' }))
   }
-  // Tür
-  add(M.settlementWindows, planeGeo(1.0, 2.05, { x: -w * 0.18, y: 1.05, z: hd + 0.05, c: '#3c3028' }))
-  addWindows(solid, M, mat4, { w, dp, h, floors: floors || 1, warm: 0.07, sides: w < 9 })
-  // Schornsteinrauch-freier Kamin oben
-  add(M.settlement, box(0.4, 0.4, 0.4, { x: -w * 0.2, y: h + rh * 0.78 + 0.42, z: -dp * 0.1, c: '#7b6c60' }))
+  // Sockelzone, Eingangstür mit Rahmen, Vordach und Hausnummer
+  const trim = o.trim || '#ded7c9'
+  add(M.settlement, box(w + 0.08, 0.42, dp + 0.08, { y: 0.21, c: shadeHex(wall, 0.74) }))
+  const doorX = -w * 0.18
+  add(M.settlement, box(1.28, 2.3, 0.12, { x: doorX, y: 1.15, z: hd + 0.03, c: trim }))
+  add(M.settlementWindows, planeGeo(1.0, 2.05, { x: doorX, y: 1.05, z: hd + 0.1, c: '#3c3028' }))
+  add(M.settlement, box(1.62, 0.12, 0.55, { x: doorX, y: 2.38, z: hd + 0.28, c: roof }))
+  add(M.settlement, box(1.5, 0.12, 0.42, { x: doorX, y: 0.08, z: hd + 0.28, c: '#9a958c' }))
+  add(M.settlement, box(0.26, 0.2, 0.04, { x: doorX + 0.95, y: 1.78, z: hd + 0.07, c: '#e9e4d8' }))
+  // Regenfallrohr an der Hausecke
+  add(M.settlement, rodGeo([hw - 0.12, 0, hd + 0.07], [hw - 0.12, h + 0.05, hd + 0.07], 0.055, 5, trim))
+  // Traufe / Dachrinne entlang der Vorderkante
+  add(M.settlement, box(w + 0.9, 0.12, 0.16, { y: h - 0.02, z: hd + 0.48, c: shadeHex(roof, 0.72) }))
+  add(M.settlement, box(w + 0.12, 0.14, dp + 0.12, { y: 2.86, c: shadeHex(wall, 0.84) }))
+  if ((floors || 1) >= 2) add(M.settlement, box(w + 0.1, 0.12, dp + 0.1, { y: h - 0.45, c: shadeHex(wall, 0.86) }))
+  addWindows(solid, M, mat4, { w, dp, h, floors: floors || 1, warm: 0.07, sides: w < 9, trim, shutters: true })
+  // Gaube mit eigenem Fenster auf der Vorderseite
+  if (w > 7.6) {
+    const dx = w * 0.2, dy = h + rh * 0.38, dz = dp * 0.26
+    add(M.settlement, box(1.7, 1.15, 1.5, { x: dx, y: dy, z: dz, c: wall }))
+    add(M.settlement, box(1.95, 0.13, 1.75, { x: dx, y: dy + 0.66, z: dz + 0.04, c: roof }))
+    add(M.settlementWindows, planeGeo(0.95, 0.82, { x: dx, y: dy + 0.02, z: dz + 0.76, c: '#314b5d' }))
+    add(M.settlement, box(1.1, 0.08, 0.1, { x: dx, y: dy - 0.46, z: dz + 0.8, c: trim }))
+  }
+  // zwei Kamine mit Abdeckplatte
+  add(M.settlement, box(0.46, 1.3, 0.46, { x: -w * 0.2, y: h + rh * 0.78 + 0.48, z: -dp * 0.1, c: '#7b6c60' }))
+  add(M.settlement, box(0.6, 0.1, 0.6, { x: -w * 0.2, y: h + rh * 0.78 + 1.16, z: -dp * 0.1, c: '#5f5752' }))
+  add(M.settlement, box(0.4, 1.05, 0.4, { x: w * 0.24, y: h + rh * 0.55 + 0.4, z: dp * 0.14, c: '#8a7a6c' }))
+  // Balkon bei mehrgeschossigen Häusern (Bodenplatte, Geländer, Pfosten)
+  if ((floors || 1) >= 2 && w >= 8) {
+    for (let fl = 1; fl < Math.min(floors, 3); fl++) {
+      const by = 2.9 * fl + 0.35
+      if (by + 1.15 > h) continue
+      const bx = w * 0.16, bw = Math.min(3.4, w * 0.42), bd = 0.85
+      add(M.settlement, box(bw, 0.12, bd, { x: bx, y: by, z: hd + bd / 2, c: '#b7b1a6' }))
+      add(M.settlement, box(bw, 0.08, 0.08, { x: bx, y: by + 1.0, z: hd + bd, c: '#2f3a40' }))
+      for (const lx of [bx - bw / 2 + 0.06, bx, bx + bw / 2 - 0.06]) {
+        add(M.settlement, box(0.06, 1.0, 0.06, { x: lx, y: by + 0.52, z: hd + bd, c: '#2f3a40' }))
+        add(M.settlement, box(0.05, 1.0, 0.05, { x: lx, y: by + 0.52, z: hd + 0.16, c: '#2f3a40' }))
+      }
+      // Sichtschutz / Blumenkasten für etwas Wohnlichkeit
+      add(M.settlement, box(bw * 0.7, 0.2, 0.18, { x: bx, y: by + 0.38, z: hd + bd + 0.02, c: '#4f6c42' }))
+    }
+  }
 }
 
-function addRowHouse(solid, M, mat4, rr, o) { addHouse(solid, M, mat4, rr, { ...o, w: o.w * 0.82, dp: o.dp, h: o.h + 1.2, floors: 3 }) }
+function addRowHouse(solid, M, mat4, rr, o) { addHouse(solid, M, mat4, rr, { ...o, w: o.w * 0.84, dp: o.dp, h: o.h + 1.2, floors: 3 + (rr() < 0.35 ? 1 : 0) }) }
 
 function addBlock(solid, M, mat4, rr, o) {
   const { w, dp, h, wall, roof, floors, band } = o
@@ -124,9 +188,33 @@ function addBlock(solid, M, mat4, rr, o) {
   }
   // Staffelgeschoss / Dachterrasse
   if (rr() < 0.45 && w > 13) add(M.settlement, box(w * 0.42, 2.4, dp * 0.44, { x: w * 0.2, y: h + 1.5, z: -dp * 0.12, c: shadeHex(wall, 0.95) }))
-  addWindows(solid, M, mat4, { w, dp, h, floors, warm: 0.1, band: band || floors >= 5 })
-  // Ladenzone / Eingang
-  if (rr() < 0.6) add(M.settlementWindows, planeGeo(w * 0.55, 2.2, { x: 0, y: 1.35, z: dp / 2 + 0.06, c: '#31485a' }))
+  // Sockel, Gesims und echte Fensterrahmen
+  add(M.settlement, box(w + 0.12, 0.55, dp + 0.12, { y: 0.28, c: shadeHex(wall, 0.78) }))
+  add(M.settlement, box(w + 0.3, 0.22, dp + 0.3, { y: h - 0.25, c: shadeHex(wall, 0.84) }))
+  addWindows(solid, M, mat4, { w, dp, h, floors, warm: 0.1, band: band || floors >= 5, trim: '#d8d3c9' })
+  // Ladenzone / Eingang mit Schaufensterrahmen und Markise
+  if (rr() < 0.72) {
+    add(M.settlement, box(w * 0.62, 2.62, 0.14, { y: 1.5, z: dp / 2 + 0.04, c: '#6e6a63' }))
+    add(M.settlementWindows, planeGeo(w * 0.55, 2.2, { x: 0, y: 1.38, z: dp / 2 + 0.12, c: '#31485a' }))
+    for (const sx of [-1, 1]) add(M.settlementWindows, planeGeo(0.82, 1.9, { x: sx * w * 0.2, y: 1.45, z: dp / 2 + 0.135, c: rr() < 0.4 ? '#d6b46c' : '#3e5d70' }))
+    for (const sx of [-0.34, -0.11, 0.11, 0.34]) add(M.settlement, box(0.07, 2.25, 0.07, { x: w * sx, y: 1.38, z: dp / 2 + 0.15, c: '#2d3438' }))
+    const awn = ['#b23a30', '#2f6d54', '#c58a2a', '#3d5f86'][Math.floor(rr() * 4)]
+    add(M.settlement, box(w * 0.66, 0.1, 1.15, { y: 2.95, z: dp / 2 + 0.62, rx: 0.22, c: awn }))
+    add(M.settlement, box(w * 0.66, 0.24, 0.08, { y: 2.74, z: dp / 2 + 1.15, c: '#ece7da' }))
+  }
+  // Balkone über dem Ladengeschoss
+  const balc = rr() < 0.75 ? 1 + Math.floor(rr() * 2) : 0
+  for (let b = 0; b < balc; b++) {
+    const by = 3.05 * (b + 1) - 0.06
+    if (by + 1.4 > h || by > 17) continue
+    for (const sx of [-0.28, 0.22]) {
+      const bx = sx * w, bw = Math.min(4.0, w * 0.3), bd = 1.0
+      add(M.settlement, box(bw, 0.14, bd, { x: bx, y: by, z: dp / 2 + bd / 2, c: '#b9b3a8' }))
+      add(M.settlement, box(bw, 0.07, 0.07, { x: bx, y: by + 1.05, z: dp / 2 + bd, c: '#343e43' }))
+      for (let k = -2; k <= 2; k++) add(M.settlement, box(0.045, 1.05, 0.045, { x: bx + k * bw * 0.2, y: by + 0.53, z: dp / 2 + bd, c: '#343e43' }))
+      add(M.settlement, box(bw * 0.8, 0.26, 0.2, { x: bx, y: by + 0.5, z: dp / 2 + bd + 0.03, c: '#4f6b43' }))
+    }
+  }
 }
 
 function addTower(solid, M, mat4, rr, o) {
@@ -138,11 +226,91 @@ function addTower(solid, M, mat4, rr, o) {
   for (const sz of [-1, 1]) add(M.settlementWindows, planeGeo(w * 0.9, h * 0.92, { x: 0, y: h * 0.5, z: sz * (dp / 2 + 0.06), ry: sz > 0 ? 0 : Math.PI, c: glass }))
   for (const sx of [-1, 1]) add(M.settlementWindows, planeGeo(dp * 0.9, h * 0.92, { x: sx * (w / 2 + 0.06), y: h * 0.5, z: 0, ry: sx > 0 ? Math.PI / 2 : -Math.PI / 2, c: glass }))
   // Geschossbänder
-  const bands = Math.min(14, Math.floor(h / 6))
-  for (let i = 1; i <= bands; i++) add(M.settlement, box(w + 0.24, 0.34, dp + 0.24, { y: (h * 0.92 * i) / (bands + 1), c: shadeHex(wall, 0.82) }))
+  const bands = Math.min(18, Math.floor(h / 5))
+  for (let i = 1; i <= bands; i++) add(M.settlement, box(w + 0.24, 0.3, dp + 0.24, { y: (h * 0.92 * i) / (bands + 1), c: shadeHex(wall, 0.82) }))
+  // vertikale Glas-/Betonrippen für eine klarere Silhouette
+  for (const sz of [-1, 1]) for (const fx of [-0.44, 0, 0.44]) add(M.settlement, box(0.32, h * 0.94, 0.22, { x: w * fx, y: h * 0.5, z: sz * (dp / 2 + 0.16), c: shadeHex(wall, 0.9) }))
+  for (const sx of [-1, 1]) for (const fz of [-0.44, 0, 0.44]) add(M.settlement, box(0.22, h * 0.94, 0.32, { x: sx * (w / 2 + 0.16), y: h * 0.5, z: dp * fz, c: shadeHex(wall, 0.9) }))
   add(M.settlement, box(w + 0.6, 0.6, dp + 0.6, { y: h + 0.15, c: '#5a5f63' }))
-  add(M.settlement, box(w * 0.34, 2.2, dp * 0.34, { y: h + 1.4, c: '#6d7276' }))
-  add(M.settlement, rodGeo([0, h + 2.4, 0], [0, h + 2.4 + 9 + rr() * 9, 0], 0.16, 6, '#c9ced2'))
+  add(M.settlement, box(w * 0.42, 3.0, dp * 0.42, { y: h + 1.8, c: '#6d7276' }))
+  add(M.settlement, box(w * 0.56, 0.7, dp * 0.56, { x: w * 0.24, y: 0.6, z: dp / 2 + 0.3, c: shadeHex(wall, 0.7) }))
+  add(M.settlement, rodGeo([0, h + 3.2, 0], [0, h + 3.2 + 9 + rr() * 9, 0], 0.16, 6, '#c9ced2'))
+}
+
+// ---------- Frankfurter Skyline: eigenständige Hochhausformen ----------
+function addSignatureTower(add, M, rr, { x, z, w, dp, h, wall, glass, style, rot = 0 }) {
+  const m = new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, z)
+  const put = (mat, g) => { g.applyMatrix4(m); add(mat, g) }
+  const glassBox = (gw, gh, gd, yy, col = glass) => put(M.settlementWindows, box(gw, gh, gd, { y: yy, c: col }))
+  const glassCyl = (r0, r1, hh, yy, col = glass, seg = 20) => put(M.settlementWindows, colorize(new THREE.CylinderGeometry(r0, r1, hh, seg).translate(0, yy, 0), col))
+  if (style === 'pyramid') {
+    // Messeturm-Charakter: massiger Schaft, gestufter Abschluss, steile Pyramide
+    put(M.settlement, box(w, h - 18, dp, { y: (h - 18) / 2, c: wall }))
+    put(M.settlement, box(w + 0.3, 0.8, dp + 0.3, { y: h * 0.42, c: shadeHex(wall, 0.78) }))
+    put(M.settlement, box(w + 0.3, 0.8, dp + 0.3, { y: h - 20, c: shadeHex(wall, 0.78) }))
+    glassBox(w * 0.86, h - 22, dp + 0.14, (h - 18) / 2)
+    glassBox(w + 0.14, h - 22, dp * 0.86, (h - 18) / 2)
+    put(M.settlement, box(w * 0.82, 6, dp * 0.82, { y: h - 15, c: '#7f8a92' }))
+    put(M.settlement, box(w * 0.62, 6, dp * 0.62, { y: h - 9, c: '#96a0a7' }))
+    const pyr = new THREE.CylinderGeometry(0.15, Math.max(w, dp) * 0.52, 13, 4).rotateY(Math.PI / 4).translate(0, h - 2.2, 0)
+    put(M.settlement, colorize(pyr, '#5e7d80'))
+    put(M.settlement, rodGeo([0, h + 4, 0], [0, h + 20, 0], 0.18, 6, '#cdd3d6'))
+    put(M.settlement, box(2.6, 2.2, 2.6, { y: 1.1, z: dp / 2 + 1.2, c: '#6f787e' }))
+  } else if (style === 'round') {
+    // Main-Tower-Charakter: runder Schaft, Aussichtsplattform, offene Krone
+    const r = Math.min(w, dp) * 0.5
+    put(M.settlement, colorize(new THREE.CylinderGeometry(r * 0.88, r, h - 10, 20).translate(0, (h - 10) / 2, 0), wall))
+    glassCyl(r * 0.89, r * 0.9, h - 24, (h - 10) / 2, glass, 20)
+    for (let i = 1; i <= 9; i++) put(M.settlement, colorize(new THREE.CylinderGeometry(r * 0.93, r * 0.93, 0.42, 20).translate(0, ((h - 16) * i) / 10, 0), shadeHex(wall, 0.82)))
+    put(M.settlement, colorize(new THREE.CylinderGeometry(r * 1.20, r * 1.04, 2.0, 22).translate(0, h - 12, 0), '#9ca7ad'))
+    glassCyl(r * 1.08, r * 1.08, 2.6, h - 10, '#5d829b', 22)
+    put(M.settlement, colorize(new THREE.CylinderGeometry(r * 0.92, r * 0.98, 6.5, 20).translate(0, h - 5.6, 0), '#8e979c'))
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; put(M.settlement, box(0.4, 7.5, 0.7, { x: Math.cos(a) * r * 0.88, y: h + 0.4, z: Math.sin(a) * r * 0.88, ry: -a, c: '#c7ccce' })) }
+    put(M.settlement, colorize(new THREE.CylinderGeometry(r * 0.9, r * 0.9, 0.6, 20).translate(0, h + 4.2, 0), '#c7ccce'))
+    put(M.settlement, rodGeo([0, h + 4, 0], [0, h + 26, 0], 0.22, 6, '#d5dadd'))
+    put(M.settlement, box(w * 0.9, 9, dp * 0.72, { y: 4.5, c: wall }))
+    glassBox(w * 0.96, 6.6, dp * 0.78, 4.5, '#3f6077')
+  } else if (style === 'twin') {
+    // Zwillings-Türme mit verbindendem Glasatrium
+    for (const sx of [-1, 1]) {
+      const tx = sx * w * 0.33, th = h - (sx > 0 ? 0 : 12)
+      put(M.settlement, box(w * 0.46, th, dp, { x: tx, y: th / 2, c: wall }))
+      put(M.settlementWindows, box(w * 0.42, th - 8, dp + 0.12, { x: tx, y: th / 2, c: glass }))
+      put(M.settlementWindows, box(w * 0.5, th - 8, dp * 0.86, { x: tx, y: th / 2, c: glass }))
+      for (let i = 1; i <= 7; i++) put(M.settlement, box(w * 0.5, 0.42, dp + 0.3, { x: tx, y: (th * i) / 8, c: shadeHex(wall, 0.8) }))
+      put(M.settlement, box(w * 0.5, 3.0, dp * 0.86, { x: tx, y: th + 1.5, c: '#879197' }))
+      put(M.settlement, rodGeo([tx, th + 3, 0], [tx, th + 15, 0], 0.16, 6, '#cdd2d5'))
+    }
+    glassBox(w * 0.44, h - 26, dp * 0.7, (h - 26) / 2 + 6, '#52728a')
+    for (let i = 1; i <= 5; i++) put(M.settlement, box(w * 0.46, 0.5, dp * 0.76, { y: 8 + i * 8, c: '#aeb6ba' }))
+    put(M.settlement, box(w * 1.5, 10, dp + 0.8, { y: 5, c: shadeHex(wall, 0.86) }))
+  } else if (style === 'crown') {
+    // Kantiger Turm mit zurückgesetztem Staffelgeschoss und offener Krone
+    put(M.settlement, box(w, h - 16, dp, { y: (h - 16) / 2, c: wall }))
+    glassBox(w * 0.9, h - 22, dp + 0.12, (h - 16) / 2)
+    glassBox(w + 0.12, h - 22, dp * 0.9, (h - 16) / 2)
+    for (let i = 1; i <= 12; i++) put(M.settlement, box(w + 0.24, 0.32, dp + 0.24, { y: ((h - 18) * i) / 13, c: shadeHex(wall, 0.83) }))
+    put(M.settlement, box(w * 0.82, 8, dp * 0.82, { y: h - 12, c: shadeHex(wall, 0.96) }))
+    put(M.settlementWindows, box(w * 0.76, 6.4, dp * 0.88, { y: h - 12, c: glass }))
+    put(M.settlement, box(w * 0.64, 5, dp * 0.64, { y: h - 5.5, c: '#9ba4a9' }))
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(M.settlement, box(0.55, 11, 0.55, { x: sx * w * 0.36, y: h + 0.5, z: sz * dp * 0.36, c: '#d0d5d7' }))
+    put(M.settlement, box(w * 0.82, 0.5, 0.7, { y: h + 6.0, z: dp * 0.36, c: '#d0d5d7' }))
+    put(M.settlement, box(w * 0.82, 0.5, 0.7, { y: h + 6.0, z: -dp * 0.36, c: '#d0d5d7' }))
+    put(M.settlement, rodGeo([0, h - 3, 0], [0, h + 30, 0], 0.2, 6, '#d5dadd'))
+    put(M.settlement, box(w * 1.15, 12, dp * 0.9, { y: 6, c: shadeHex(wall, 0.84) }))
+    glassBox(w * 1.2, 8.5, dp * 0.94, 6, '#3b596e')
+  } else {
+    // 'slant': geneigter, stufenförmiger Abschluss
+    put(M.settlement, box(w, h - 10, dp, { y: (h - 10) / 2, c: wall }))
+    glassBox(w * 0.9, h - 18, dp + 0.12, (h - 10) / 2)
+    glassBox(w + 0.12, h - 18, dp * 0.9, (h - 10) / 2)
+    for (let i = 1; i <= 11; i++) put(M.settlement, box(w + 0.24, 0.3, dp + 0.24, { y: ((h - 14) * i) / 12, c: shadeHex(wall, 0.82) }))
+    put(M.settlement, box(w * 0.78, 7, dp * 0.78, { x: -w * 0.08, y: h - 6.5, c: shadeHex(wall, 0.94) }))
+    put(M.settlement, box(w * 0.52, 6, dp * 0.52, { x: -w * 0.18, y: h - 3.0, c: shadeHex(wall, 0.88) }))
+    glassBox(w * 0.56, 4.5, dp * 0.8, h - 6.5, '#4a6c85')
+    put(M.settlement, rodGeo([-w * 0.18, h, 0], [-w * 0.18, h + 17, 0], 0.17, 6, '#cdd2d5'))
+    put(M.settlement, box(w * 1.1, 9, dp * 5 / 6, { y: 4.5, c: shadeHex(wall, 0.8) }))
+  }
 }
 
 function addChurch(solid, M, mat4, rr, o) {
@@ -237,14 +405,30 @@ function addFarm(solid, M, mat4, rr, o, bags, bagCtx) {
 function addLandmark(solid, M, mat4, rr, lm) {
   const add = (mat, g) => { g.applyMatrix4(mat4); solid.add(mat, g) }
   if (lm.type === 'tv') {
-    // Fernsehturm: Betonschaft, Kanzel, Antenne
-    add(M.settlement, cylGeo(2.6, 4.4, 70, 14, { y: 34, c: '#cfcbc2' }))
-    add(M.settlementWindows, new THREE.CylinderGeometry(7.0, 5.4, 9.5, 20, 1).translate(0, 75, 0))
-    add(M.settlement, new THREE.CylinderGeometry(7.4, 7.4, 1.2, 20).translate(0, 70.8, 0))
-    add(M.settlement, new THREE.CylinderGeometry(5.8, 6.8, 1.6, 20).translate(0, 80.2, 0))
-    add(M.settlement, cylGeo(0.35, 1.1, 28, 8, { y: 95, c: '#d8d4cc' }))
-    add(M.settlement, cylGeo(0.12, 0.3, 16, 6, { y: 116, c: '#e2001a' }))
-    add(M.settlement, box(18, 4.5, 12, { y: 2.2, x: 9, c: '#b9b3a8' }))
+    if (lm.stationId === 'berlin-hbf') {
+      // Berliner Fernsehturm: hoher Betonschaft, markante Kugelkanzel, langer Antennenmast
+      add(M.settlement, cylGeo(2.8, 5.2, 74, 16, { y: 36, c: '#d2cec5' }))
+      add(M.settlement, cylGeo(3.1, 4.6, 16, 14, { y: 16, c: '#c7c2b8' }))
+      const ball = colorize(new THREE.SphereGeometry(9.2, 22, 14).scale(1, 0.92, 1).translate(0, 84, 0), '#9fb0bb')
+      add(M.settlementWindows, ball)
+      add(M.settlement, new THREE.TorusGeometry(9.0, 0.42, 8, 26).rotateX(Math.PI / 2).translate(0, 80.5, 0))
+      add(M.settlement, new THREE.TorusGeometry(8.6, 0.36, 8, 26).rotateX(Math.PI / 2).translate(0, 88.0, 0))
+      add(M.settlement, cylGeo(1.0, 2.2, 22, 10, { y: 101, c: '#d8d4cc' }))
+      add(M.settlement, cylGeo(0.3, 0.9, 30, 8, { y: 124, c: '#e3dfd7' }))
+      add(M.settlement, cylGeo(0.1, 0.3, 18, 6, { y: 145, c: '#e2001a' }))
+      add(M.settlement, box(22, 6.5, 15, { y: 3.2, x: 12, c: '#b9b3a8' }))
+      add(M.settlement, box(18, 3.4, 11, { y: 8.0, x: 8, c: '#9aa5ad' }))
+    } else {
+      // Stuttgarter Fernsehturm: schlanker Schaft, Tragrohr, Kanzel, Antenne
+      add(M.settlement, cylGeo(1.8, 3.2, 48, 14, { y: 23, c: '#cfcbc2' }))
+      add(M.settlement, rodGeo([0, 46, 0], [0, 70, 0], 1.5, 12, '#c4c0b8'))
+      add(M.settlementWindows, colorize(new THREE.CylinderGeometry(5.4, 4.5, 7.2, 20).translate(0, 61, 0), '#6f8796'))
+      add(M.settlement, new THREE.CylinderGeometry(5.9, 5.9, 0.9, 20).translate(0, 57.2, 0))
+      add(M.settlement, new THREE.CylinderGeometry(4.7, 5.2, 1.2, 20).translate(0, 65.0, 0))
+      add(M.settlement, rodGeo([0, 68, 0], [0, 104, 0], 0.42, 8, '#d8d4cc'))
+      add(M.settlement, cylGeo(0.12, 0.35, 22, 6, { y: 116, c: '#d8d4cc' }))
+      add(M.settlement, box(18, 4.5, 12, { y: 2.2, x: 9, c: '#b9b3a8' }))
+    }
   } else if (lm.type === 'cathedral') {
     // Dom: zwei gotische Türme, Langhaus, Strebepfeiler
     const stone = '#8f8377', dark = '#6f655c', roof = '#4a4f45'
@@ -287,14 +471,28 @@ function addLandmark(solid, M, mat4, rr, lm) {
     }
     add(M.settlementWindows, planeGeo(6, 13, { x: 0, y: 9, z: -34.05, ry: Math.PI, c: '#2a3b4c' }))
   } else if (lm.type === 'skyline') {
-    // Frankfurter Bankenviertel: mehrere Glas-Türme
-    const towers = [[0, -26, 16, 16, 150], [24, -8, 14, 14, 110], [-24, -10, 13, 13, 96], [8, -48, 15, 15, 185], [-14, -52, 12, 12, 128], [36, -44, 12, 12, 84]]
-    for (let i = 0; i < towers.length; i++) {
-      const [x, z, w, dp, h] = towers[i]
-      const m = mat4.clone().multiply(new THREE.Matrix4().makeTranslation(x, 0, z))
-      addTower(solid, M, m, rr, { w, dp, h, wall: ['#8e99a2', '#a7b0b6', '#6e7a84', '#b9c0c4'][i % 4], glass: GLASS[i % GLASS.length] })
+    // Frankfurter Bankenviertel: eigenständige Turmformen, dicht gestaffelt und aus der Ferne lesbar.
+    // (Messeturm-Pyramide, Main-Tower-Rundturm, Zwillingspaar, Kronenturm, gestufter Quader)
+    const towers = [
+      { x: 2, z: -30, w: 18, dp: 18, h: 176, wall: '#8b98a2', glass: '#3f5f78', style: 'pyramid', rot: 0.06 },
+      { x: 27, z: -12, w: 19, dp: 19, h: 158, wall: '#a9b2b8', glass: '#42637c', style: 'round', rot: 0.2 },
+      { x: -25, z: -14, w: 18, dp: 16, h: 126, wall: '#77838d', glass: '#38556d', style: 'twin', rot: -0.08 },
+      { x: 10, z: -56, w: 19, dp: 19, h: 148, wall: '#9aa5ac', glass: '#466882', style: 'crown', rot: 0.1 },
+      { x: -14, z: -58, w: 17, dp: 17, h: 132, wall: '#6f7c87', glass: '#36536b', style: 'slant', rot: -0.12 },
+      { x: 42, z: -48, w: 15, dp: 15, h: 104, wall: '#b1b8bc', glass: '#4c6d85', style: 'pyramid', rot: 0.2 },
+      { x: -44, z: -46, w: 15, dp: 16, h: 92, wall: '#8e979e', glass: '#3d5a70', style: 'crown', rot: 0.05 },
+      { x: 22, z: -88, w: 20, dp: 18, h: 118, wall: '#a3acb2', glass: '#45657d', style: 'slant', rot: 0 },
+      { x: -6, z: -92, w: 21, dp: 18, h: 86, wall: '#7a858d', glass: '#365066', style: 'twin', rot: 0 },
+    ]
+    for (const t of towers) addSignatureTower(add, M, rr, t)
+    // Sockelgebäude, Bankeingänge und niedrigere Blockrandbebauung zwischen den Türmen
+    add(M.settlement, box(66, 14, 34, { y: 7, x: 4, z: -4, c: '#b3aea4' }))
+    add(M.settlementWindows, planeGeo(60, 9, { x: 4, y: 7.5, z: 13.08, c: '#3d596e' }))
+    for (let i = 0; i < 10; i++) {
+      const lx = -48 + (i % 5) * 24 + (i > 4 ? 9 : 0), lz = 20 + Math.floor(i / 5) * 18
+      add(M.settlement, box(18, 16 + (i % 3) * 7, 13, { x: lx, y: 8 + (i % 3) * 3.5, z: lz, c: ['#c8bfb0', '#b4b0a8', '#d3c7b4', '#a7a29a'][i % 4] }))
+      add(M.settlementWindows, planeGeo(15, 11 + (i % 3) * 6, { x: lx, y: 9 + (i % 3) * 3.5, z: lz + 6.56, c: '#39566c' }))
     }
-    add(M.settlement, box(60, 12, 40, { y: 6, x: 4, z: -6, c: '#b3aea4' }))
   } else if (lm.type === 'castle') {
     // Nürnberger Burg: Burgmauer, Bergfried, Palas auf einem Hügel
     const stone = '#b3a48e', dark = '#8c7e6c', roof = '#7a4a3c'
@@ -325,8 +523,21 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
   }
   const data = plan.chunkData(chunk.index)
   const styleProf = P.style || 'plaster'
-  const S = STYLES[styleProf] || STYLES.plaster
+  const SDefault = STYLES[styleProf] || STYLES.plaster
   const lmList = data.landmarks
+  const stationName = (id) => (plan.stations || []).find(st => st.id === id)?.name || ''
+  const cityKeyOf = (o) => {
+    if (o.kind !== 'city') return null
+    const n = stationName(o.stationId).toLowerCase()
+    if (n.includes('frankfurt')) return 'frankfurt'
+    if (n.includes('münchen') || n.includes('muenchen')) return 'muenchen'
+    if (n.includes('berlin')) return 'berlin'
+    if (n.includes('hamburg')) return 'hamburg'
+    if (n.includes('köln') || n.includes('koeln')) return 'koeln'
+    if (n.includes('stuttgart')) return 'stuttgart'
+    if (n.includes('karlsruhe')) return 'karlsruhe'
+    return null
+  }
 
   // ---- Wahrzeichen ----
   for (const lm of lmList) {
@@ -397,7 +608,7 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
           const gyC = g1
           const m = new THREE.Matrix4().makeRotationY(-p.h + (o.side < 0 ? Math.PI : 0)).setPosition(p.x, gyC, p.z)
           addFoundation(solid, M, m, 10, 20, gyC - 2, gyC + 0.3)
-          addChurch(solid, M, m, rr, { wall: S.walls[Math.floor(h3 * S.walls.length)], roof: S.roofs[Math.floor(h4 * S.roofs.length)], style: styleProf, towerH: o.kind === 'village' ? 21 + h5 * 7 : 16 + h5 * 5 })
+          addChurch(solid, M, m, rr, { wall: SDefault.walls[Math.floor(h3 * SDefault.walls.length)], roof: SDefault.roofs[Math.floor(h4 * SDefault.roofs.length)], style: styleProf, towerH: o.kind === 'village' ? 21 + h5 * 7 : 16 + h5 * 5 })
           continue
         }
         if (h0 > dens) continue
@@ -407,13 +618,24 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
         if (h2 < 0.24 && o.kind !== 'city') yaw += Math.PI / 2
         const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x, gMax + 0.05, p.z)
 
+        const cityKey = cityKeyOf(o)
+        const S = (cityKey && CITY_STYLES[cityKey]) || STYLES[styleProf] || STYLES.plaster
+        // Jede Großstadt bekommt eine eigene Mischung aus Wohnblöcken, Türmen und Gewerbe
+        const cityTone = cityKey === 'frankfurt' ? 'office' : cityKey === 'berlin' ? 'block' : cityKey === 'muenchen' ? 'wohn' : cityKey === 'hamburg' ? 'kontor' : cityKey === 'koeln' ? 'wohn' : cityKey === 'stuttgart' ? 'hang' : cityKey === 'karlsruhe' ? 'wohn' : 'wohn'
         const wall = S.walls[Math.floor(h3 * S.walls.length)]
         const roof = S.roofs[Math.floor(h4 * S.roofs.length)]
         const isCity = o.kind === 'city'
-        const floorMax = Math.max(1, Math.round(P.maxFloors || 3))
-        const towerChance = (P.towerChance || 0) * (isCity ? (1 - e) * 1.8 : 0)
-        const blockChance = (P.blockChance || 0.05) * (isCity ? 1 + (1 - e) * 1.2 : 0.25)
-        const hallChance = (P.hallChance || 0.03) * (isCity ? 0.8 + e * 0.8 : 0.2)
+        const floorMax = Math.max(1, Math.round((cityKey === 'frankfurt' || cityKey === 'berlin' ? 6 : cityKey === 'muenchen' ? 5 : P.maxFloors || 3)))
+        let towerChance = (P.towerChance || 0) * (isCity ? (1 - e) * 1.8 : 0)
+        let blockChance = (P.blockChance || 0.05) * (isCity ? 1 + (1 - e) * 1.2 : 0.25)
+        let hallChance = (P.hallChance || 0.03) * (isCity ? 0.8 + e * 0.8 : 0.2)
+        if (isCity) {
+          if (cityTone === 'office') { towerChance *= 2.4; blockChance *= 1.25; hallChance *= 1.3 }
+          else if (cityTone === 'block') { towerChance *= 1.7; blockChance *= 1.55; hallChance *= 0.8 }
+          else if (cityTone === 'wohn') { towerChance *= 0.25; blockChance *= 1.18; hallChance *= 0.55 }
+          else if (cityTone === 'kontor') { towerChance *= 0.5; blockChance *= 1.35; hallChance *= 1.25 }
+          else if (cityTone === 'hang') { towerChance *= 0.4; blockChance *= 1.2; hallChance *= 0.9 }
+        }
 
         if (towerChance > 0.02 && h5 < towerChance) {
           const w = 16 + h6 * 8, dp = 14 + h1 * 6, floors = 10 + Math.floor(h2 * 14)

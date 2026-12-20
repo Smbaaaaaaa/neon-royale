@@ -377,3 +377,60 @@ Geprüft mit Screenshots (`qa/alpen-*.png`, nicht im Repository) und Debug-Hooks
    Zugzielanzeiger), Steuerung im Führerstand.
 6. **Deutschlandweites Netz:** Planungskonzept für fünf Hauptkorridore, zentrale
    Streckendatenbank und schrittweise Umsetzung in [NETZPLANUNG.md](NETZPLANUNG.md).
+
+## 10. Visuelle Überarbeitung – Nachtpass (Grafik, Modelle, Animationen)
+
+Ziel: deutlich mehr Detail und Lebendigkeit im bestehenden stilisierten Grafikstil, ohne
+Funktionen zu entfernen. Die Welt blieb während der ganzen Runde startbar; nach jeder
+größeren Änderung liefen `node scripts/check-world.mjs`, `npm run build` und eine
+Sichtprüfung im Entwicklungsbrowser.
+
+### Züge (`src/sim3d/trainModel.js`)
+- Räder sind jetzt echte, mehrteilige Instanzmodelle mit Radscheibe, Nabe, sechs Schrauben
+  und einer hellen Speichenmarkierung; die Rotation ist über `update()` an die Geschwindigkeit
+  gekoppelt und dadurch auch aus der Ferne sichtbar. Alle vier Zugvarianten nutzen diesen Baukasten.
+- Drehgestelle ergänzt um Sekundärfedern, Achslager, Bremszangen, Querstreben, Luftfedern und
+  Längslenker.
+- Dächer ergänzt um Lüftungs- und Klimageräte mit Lamellen, Kühlgebläsen, Funkantenne,
+  Wirbelstrombremsen-Modul, Revisionsklappen und Dachlaufstegen (Mittel- und Endwagen).
+
+### Städte und Gebäude (`src/sim3d/world/buildings.js`)
+- Fenster haben echte 3D-Simse, Stürze und Sprossen; Wohnhäuser zusätzlich Fensterläden,
+  Sockel, Gesimse, Eingangsrahmen mit Vordach, Regenfallrohr, Gauben und zwei Kamine.
+- Mehrgeschossige Häuser und Blöcke haben Balkone mit Geländer, Pfosten und Blumenkästen;
+  Läden haben Schaufensterrahmen, Markisen und Türrahmen.
+- Frankfurt erhält eine eigene Skyline aus neun unterschiedlich geformten Türmen
+  (Pyramiden-, Rundturm-, Zwillings-, Kronen- und Stufentürme), dazu Sockel- und Blockbebauung.
+  Der Berliner und Stuttgarter Fernsehturm sind jetzt zwei verschiedene Bauwerke.
+- Sieben Großstädte (Frankfurt, München, Berlin, Hamburg, Köln, Stuttgart, Karlsruhe) besitzen
+eigene Fassaden-, Dach- und Dichtepaletten (München warme Putz-/Ziegeltöne, Berlin Blockstein,
+  Hamburg Backstein/Kontor, Frankfurt Bürohochhäuser).
+
+### Landschaft und Vegetation (`src/sim3d/chunks.js`, `src/sim3d/materials.js`)
+- Laubbäume: neunteilige, asymmetrische Kronen; zusätzliche Baumart Säulenpappel; Fichten mit
+  fünf unregelmäßigen, überhängenden Nadelquirl-Etagen; Stämme mit drei sichtbaren Hauptästen;
+  Büsche aus vier Blattballen. Mehr Bäume pro Abschnitt, weiterhin vollständig instanziert.
+- Wind-Shader für alle Baumkronen, Pappeln, Nadelbäume und Büsche (Vertexverschiebung plus
+  leichte Helligkeitsmodulation, Weltzeit-gesteuert).
+- Gleis: vier Klemmplatten je Schwelle als eigene Instanzgeometrie, helleres Schotter-Material.
+
+### Himmel, Licht, Wasser (`src/sim3d/environment.js`, `src/sim3d/materials.js`)
+- Himmel: blaueres Horizontblend, zwei Wolkenschichten (Haufenwolken und hohe Cirrusstreifen),
+  warmer Dunstsaum und Sonnenglanz; Wolken ziehen weiter mit der Zeit.
+- Wasser: neuer Wellen-Shader auf der Standard-Wasserfläche (drei überlagerte Wellenbewegungen
+  verändern die Normale, dadurch wandern Reflexionen und Glanzlichter).
+- Wind- und Wasser-Zeit werden im Render-Takt von `TrainWorld.js` gesetzt.
+
+### Geprüft
+- `node scripts/check-world.mjs`: 4 Strecken, 62 Bahnhöfe, 0 Fehler; `npm run build` inkl.
+  Einzeldatei-Build erfolgreich (1023 kB).
+- Entwicklungsbrowser (Software-WebGL): ICE 4 in Frankfurt (Außen-, Führerstand- und
+  Verfolgerkamera, Frankfurt-Skyline), München Hbf (Frauenkirche, Alpenpanorama), ländliche
+  Szene bei Ulm; IC 2 in Berlin (Führerstand, Außenansicht) und bei Live-Fahrt mit ca. 159 km/h
+  (Tempolampen, Überführung, Dorfkirche, Wind in Bäumen). Türen öffnen/schließen animiert,
+  Räder drehen, keine JS-Fehler in der Konsole.
+- **Nicht geprüft:** ICE 3 und ICE Spezial wurden in dieser Runde nicht einzeln im Browser
+  angesehen (gemeinsamer Baukasten, Build fehlerfrei). Performance auf echter GPU nicht
+  gemessen; im Software-Renderer griff die adaptive Auflösung auf 0,5 wie zuvor.
+- **Offen:** keine animierten Straßenfahrzeuge, keine Passagiere, keine Zugsicherung/LOD-Stufen
+  für Gebäude; Brücken, Tunnel und Bahnhofsgebäude wurden nicht grundlegend umgebaut.
