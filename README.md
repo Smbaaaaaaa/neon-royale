@@ -2,10 +2,17 @@
 npm install && npm run dev  |  Deploy: Netlify (netlify.toml liegt bei)
 Neue Spiele: Eintrag in src/games/registry.js + Route in src/App.jsx.
 
-## DB Simulator (3D, Phase 1/2)
+## DB Simulator (3D, Phase 1/2/4)
 Der Zugsimulator unter `/` nutzt eine Three.js-Engine (`src/sim3d/`) mit 3D-Zugmodell,
 Führerstand, drei Kameras und gestreamter Landschaft. Der bisherige 2D-Renderer bleibt als Fallback.
+Die Fahrphysik liegt als eigenes Modul in `src/simulator/physics.js` (Masse, Zugkraft, Trägheit,
+Steigungen, Bremswege) und ist vom Zeitraffer getrennt.
 Bedienung: `W` fahren, `S` bremsen, `T` Türen, `C` Kamera, `G` Freie Fahrt, `Esc` Pause.
+
+**Einzeldatei für den Browser:** `public/db-simulator-3d.html` (ca. 0,95 MB, alles inline) –
+gebaut mit `npm run build` oder `npm run build:single`, erreichbar unter `/db-simulator-3d.html`.
+Die Datei enthält keine externen Skript- oder Stilressourcen; getestet ist der Aufruf über
+die Vorschau-URL, ein direkter `file://`-Doppelklick ist nicht automatisiert geprüft.
 Stand, Grenzen und nächste Schritte: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
 
 ## Supabase (Schritt 1)

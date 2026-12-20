@@ -79,6 +79,9 @@
 .dbs-status i { width: 7px; height: 7px; border-radius: 2px; background: var(--gold); box-shadow: 0 0 8px rgba(255, 210, 49, .6); flex-shrink: 0; }
 .dbs-status.is-brake i { background: #ff6a5e; box-shadow: 0 0 8px rgba(255, 106, 94, .6); }
 .dbs-status.is-record i { background: #fff; box-shadow: 0 0 12px var(--gold); }
+.dbs-phys { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font: 600 9.5px/1.2 'Inter', sans-serif; color: rgba(255, 255, 255, .72); text-shadow: 0 2px 8px rgba(0, 0, 0, .6); white-space: nowrap; }
+.dbs-phys b { font-weight: 700; color: #ffe08a; }
+.dbs-phys-note { grid-column: 1 / -1; margin: -2px 0 0; font: 600 9.5px/1.35 'Inter', sans-serif; color: rgba(255, 255, 255, .58); }
 
 .dbs-next { position: absolute; left: 50%; bottom: var(--btm); transform: translateX(-50%); width: min(540px, 42vw); text-align: center; pointer-events: none; }
 .dbs-next::before { content: ''; position: absolute; inset: -26px -36px -14px; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 62%, rgba(3, 8, 13, .66) 0%, rgba(3, 8, 13, .44) 42%, rgba(3, 8, 13, 0) 74%); filter: blur(3px); }
@@ -323,6 +326,8 @@
   .dbs-gauge i:nth-child(4n+1) { height: 8px; }
   .dbs-status { font-size: 8px; letter-spacing: .1em; margin-top: 6px; gap: 5px; }
   .dbs-status i { width: 5px; height: 5px; }
+  .dbs-phys { font-size: 8px; gap: 3px 7px; margin-top: 4px; }
+  .dbs-phys-note { font-size: 8px; }
   .dbs-next { left: 12px; right: 12px; bottom: 136px; width: auto; transform: none; }
   .dbs-next-head { gap: 7px; }
   .dbs-next-head small { font-size: 8px; letter-spacing: .12em; }

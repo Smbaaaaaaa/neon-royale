@@ -581,7 +581,10 @@ export function buildTrainView(trainData, M) {
   buckets.forEach((b, ci) => {
     const car = b.car, wheelPos = []
     for (const zb of car.bogies) for (const dz of [-1.25, 1.25]) for (const sx of [-0.7175, 0.7175]) {
-      wheelPos.push([sx, 0.46, toLocalZ(ci, car.zStart + zb + dz)])
+      // Der Heckwagen wird um L/2 gespiegelt aufgebaut. Seine Drehgestelle liegen daher
+      // bei L/2 - (zb + dz) relativ zur Wagenmitte; die Räder müssen dieselbe Spiegelung nutzen.
+      const zRel = toLocalZ(ci, car.zStart + zb + dz)
+      wheelPos.push([sx, 0.46, car.kind === 'rear' ? -zRel : zRel])
     }
     const wheels = new THREE.InstancedMesh(wheelGeoBase.clone(), mats.wheel, wheelPos.length)
     wheelPos.forEach(([x, y, z], i) => {

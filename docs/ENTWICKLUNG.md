@@ -1,6 +1,6 @@
 # DB Simulator – 3D-Weiterentwicklung
 
-Dieses Dokument beschreibt den Stand der ersten Entwicklungsphase des 3D-Verkehrssimulators.
+Dieses Dokument beschreibt den Stand des 3D-Verkehrssimulators (Phase 1, 2, 4 und Teile von 3, 5, 6).
 Es trennt klar zwischen **umgesetzt**, **teilweise umgesetzt** und **noch nicht umgesetzt**.
 
 ## 1. Ziel und Ausgangslage
@@ -37,15 +37,20 @@ Die reine 2D-Fahrszene wurde durch eine echte 3D-Engine ersetzt. Der alte Render
 | `environment.js` | Shader-Himmel mit Wolken, PMREM-Umgebung, Licht, Schatten, Nebel, Fernhorizont |
 | `station.js` | Startbahnhof: zwei Bahnsteige, Stahlbogenhalle mit Glasdach, Empfangsgebäude, Schilder, Uhren, Bänke |
 | `chunks.js` | Streambare Abschnitte: Gelände, Felder, Gleis, Oberleitung, Signale, Brücken, Vegetation, Häuser, Windräder |
-| `trainModel.js` | 3D-Zugmodell aus prozeduralem Baukasten (Karosserie, Fenster, Türen, Drehgestelle, Dach, Stromabnehmer, Licht); jeder Wagen ist eine eigene Gruppe und folgt der Trasse einzeln |
-| `cab.js` | 3D-Führerstand mit dynamischen Anzeigen, Hebeln und Tastern |
+| `trainModel.js` | 3D-Zugmodell aus prozeduralem Baukasten (Karosserie, Fenster, Türen, Drehgestelle, Dach, Stromabnehmer, Licht); jeder Wagen ist eine eigene Gruppe und folgt der Trasse einzeln; Heckwagen inkl. Räder korrekt gespiegelt |
+| `cab.js` | 3D-Führerstand mit dynamischen Anzeigen (u. a. Neigung und Bremsweg), Hebeln und Tastern |
 | `WorldStreamer.js` | Nachladen/Entladen von Weltabschnitten entlang der Trasse |
 | `TrainWorld.js` | Renderer, Kameras, Orbit-Steuerung, Schattensteuerung, Effekte, Qualitätsanpassung |
+| `src/simulator/physics.js` | Eigenes Fahrphysik-Modul (SI-Einheiten): Masse, Zugkraft, Leistung, Widerstand, Bremskraft, Trägheit, Neigungsprofil, Bremsweg/Bremszeit, Kennzahlen |
+| `src/simulator/standalone.jsx` | Einstiegspunkt ohne Router/Login für die Einzeldatei |
+| `scripts/build-single.mjs` | Baut den Simulator als eine HTML-Datei mit Inline-JS und Inline-CSS |
 
 ### Datenfluss
 
-1. `DbSimulator.jsx` berechnet die Fahrsimulation (Geschwindigkeit, Streckenposition,
-   Modus, Türen, Zeit) und den HUD-Zustand.
+1. `DbSimulator.jsx` steuert die Fahrsimulation: `physics.js` integriert Geschwindigkeit,
+   Fahrstrecke (echte Meter) und Neigung in Echtzeit; der Zeitraffer (`timeScale`) wirkt
+   nur auf Streckenfortschritt (`routePos`) und Simulationsuhr. Daraus entstehen HUD-Zustand
+   und Cockpit-Anzeigen.
 2. Im Auswahlzustand wird ein ruhender Showcase-Zustand an die Engine übergeben
    (Zug am Bahnhof, Türen offen, Außenansicht).
 3. Die Engine setzt Zug, Türen, Kamera, Cockpit-Anzeigen, Licht und Himmel um.
@@ -87,7 +92,9 @@ Enthalten sind:
 - Loft-Karosserie mit geformter Nase, Querschnittsprofil und Dachwölbung,
 - durchgehendes rotes Farbband inklusive Verlauf an der Nase,
 - dunkler Fensterband-Rahmen mit einzelnen Scheiben, Türnischen und animierten Türen,
-- Drehgestelle, Räder (InstancedMesh), Schürzen und Unterflurgeräte,
+- Drehgestelle, Räder (InstancedMesh), Schürzen und Unterflurgeräte;
+  der Heckwagen wird an der Wagenmitte gespiegelt, seine Drehgestelle und Räder sitzen
+  an denselben gespiegelten Positionen (Fehler behoben und im Browser geprüft),
 - Dachgeräte, Kabelkanäle, Stromabnehmer und Übergangsbälge,
 - Windschutzscheibe, Scheibenwischer, LED-Scheinwerfer, Schlussleuchten, Glühsprites,
 - Zielanzeige, DB-Logos und Zugbeschriftung,
@@ -108,17 +115,53 @@ Picker mit „3D-Variante“ bzw. „3D-Sondervariante“ gekennzeichnet.
 ### Phase 3 – Führerstand und Innenraum: teilweise umgesetzt
 
 - Eigener 3D-Innenraum mit Armaturenträger, Seitenwänden, Fensteröffnungen, A-Säulen.
-- Drei dynamische Anzeigen (Canvas-Texturen): Geschwindigkeit/Status, Antrieb/Bremse,
-  Fahrplan – gespeist aus der laufenden Simulation.
+- Drei dynamische Anzeigen (Canvas-Texturen): Geschwindigkeit/Status (inkl. Neigung und
+  Bremsweg), Antrieb/Bremse, Fahrplan – gespeist aus der laufenden Simulation.
 - Bewegliche Fahr- und Bremshebel, Notbremsknopf, Taster, Funkgerät, Innenleuchte.
 - Der Innenraum ist **nicht begehbar**; die Bedienelemente sind nur über die
   Tastatur/Buttons steuerbar, nicht einzeln mit der Maus.
 
-### Phase 4 – Realistische Zugphysik: noch nicht umgesetzt
+### Phase 4 – Fahrphysik: Grundmodul umgesetzt
 
-Die bisherige vereinfachte Physik bleibt aktiv: Beschleunigung, Bremsung und Rollwiderstand
-als feste Raten, keine Masse, keine Trägheit, keine Steigungen/Gefälle, keine Zugkraftkennlinie.
-Der Zeitraffer der Strecke bleibt erhalten.
+`src/simulator/physics.js` ist ein eigenständiges, React-freies Modul in SI-Einheiten
+(Meter, Sekunden, Newton, Watt). Es rechnet in Echtzeit-Schritten und ist **vom Zeitraffer
+getrennt**: `train.timeScale` skaliert nur `routePos` und die Simulationsuhr, nicht Kräfte,
+Geschwindigkeit, Trägheit oder Bremsweg.
+
+Enthalten sind:
+
+- **Masse und Trägheit:** Fahrzeugmasse plus rotierende Massen (Faktor 1,06 für Räder,
+  Motoren und Getriebe); Kräfte ändern die Geschwindigkeit nur über `F = m_eff · a`.
+- **Zugkraft:** `min(maximale Zugkraft, Leistung / Geschwindigkeit)` – zugkraftbegrenztes
+  Anfahren, leistungsbegrenztes Beschleunigen bei hohem Tempo.
+- **Fahrwiderstand:** Rollwiderstand plus Luftwiderstand `0,5 · ρ · CdA · v²`.
+- **Bremsen:** konstante Bremsverzögerung auf die träge Masse; Bremsweg und Bremszeit werden
+  mit demselben Modell (inkl. Widerstand und Neigung) numerisch berechnet.
+- **Steigungen/Gefälle:** deterministisches Neigungsprofil ab Fahrstrecke (`gradientAt`),
+  Bahnhofsbereich eben; Nord ±9 ‰, West ±14 ‰, Alpen ±22 ‰. Hangabtrieb `m · g · sin(θ)`
+  bremst bergauf und beschleunigt bergab – auch beim Rollenlassen.
+- **Anzeige:** HUD und Führerstand zeigen die aktuelle Neigung und den Bremsweg aus der
+  jetzigen Geschwindigkeit; das Auswahlfenster zeigt Masse, Zugkraft, Bremsweg aus Max und
+  die berechnete Zeit 0 → Max.
+
+| Fahrzeug | Masse | Zugkraft | Leistung | Bremsverzögerung | 0 → Max | Bremsweg aus Max |
+| --- | --- | --- | --- | --- | --- | --- |
+| ICE 4 | 520 t | 1.400 kN | 80 MW | 3,4 m/s² | 28,5 s (250 km/h) | 695 m (20,1 s) |
+| ICE 3 | 420 t | 1.250 kN | 75 MW | 3,6 m/s² | 35,3 s (320 km/h) | 1.069 m (24,3 s) |
+| IC 2 | 300 t | 720 kN | 28 MW | 2,9 m/s² | 20,2 s (160 km/h) | 334 m (15,1 s) |
+| ICE Spezial | 520 t | Sondermodus | Sondermodus | 222.222 m/s² | 1,24 s (1.000.000 km/h) | 172,6 km (1,25 s) |
+
+**Wichtige Einordnung:** Die Kräfte sind für den Zeitrafferbetrieb spieltauglich skaliert
+und deutlich stärker als beim realen Vorbild (ein realer ICE 4 hat z. B. 9,5 MW und rund
+300 kN Anfahrtzugkraft). Masse, Trägheit, Zugkraft, Leistung, Widerstand, Steigung und
+Bremsweg hängen aber physikalisch zusammen. Die Zahlen sind deshalb keine Vorbilddaten,
+sondern ein in sich konsistentes Spielmodell.
+
+**Grenzen des Moduls:** Das Neigungsprofil wird in der Fahrphysik simuliert; die sichtbare
+3D-Trasse bleibt eben (visuelle Steigungen sind Phase 6). Es gibt noch keine Kurvenwiderstände,
+kein Schleudern/Gleiten, keine Druckluftbrems-Simulation und keine Strecken-Tempolimits.
+Die alten Felder `accel`, `brake`, `coast` in `data.js` sind nur noch Altbestand; maßgeblich
+ist `physics.js`.
 
 ### Phase 5 – Strecken und Gleissystem: teilweise umgesetzt
 
@@ -160,6 +203,25 @@ Eine gemeinsame Spielwelt oder ein gemeinsames Speichersystem gibt es noch nicht
 - ICE Spezial: Die reale Länge von 1.024 m wird im 3D-Modell nicht erreicht (ca. 354 m).
 - Die Startbahnsteige, Halle und das Empfangsgebäude sind eine stilisierte Eigenkonstruktion,
   kein Nachbau eines konkreten Bahnhofs.
+- Fahrphysik-Kräfte sind für den Zeitrafferbetrieb skaliert (siehe Phase 4); die Fahrstrecke
+  der Physik (`physics.distanceM`) ist nicht identisch mit dem Zeitraffer-Streckenfortschritt
+  (`routePos`).
+
+## 4a. Einzeldatei für den Browser
+
+`public/db-simulator-3d.html` ist eine vollständig eigenständige HTML-Datei (ca. 0,96 MB)
+mit eingebettetem JavaScript und CSS. Sie enthält nur den 3D-Zugsimulator (kein Casino,
+kein Login, kein Router) und lädt keine eigenen Skript- oder Stildateien nach. Sie lässt sich
+direkt im Browser öffnen (Doppelklick bzw. `file://`) und liegt im Dev-Server unter
+`/db-simulator-3d.html`.
+
+- Neu bauen: `npm run build:single` (nur Einzeldatei) oder `npm run build` (verteiltes Bundle
+  plus Einzeldatei; schreibt auch eine Kopie nach `dist/`).
+- Die Datei nutzt Systemschriften bzw. lokale Fallbacks; Three.js, React und alle Welten
+  sind inline enthalten. Im Produktionsbuild sind die Entwickler-Debug-Hooks nicht aktiv.
+- Getestet wurde die Einzeldatei über den Dev-Server (`/db-simulator-3d.html`); ein direkter
+  `file://`-Aufruf wurde nicht automatisiert geprüft, es gibt aber keine absoluten
+  Asset-Verweise im Dokument.
 
 ## 5. Bedienung
 
@@ -209,7 +271,31 @@ Geprüft mit echten Eingaben und Screenshots (`qa/3d-*.png`, nicht im Repository
 - **Kurvenfahrt:** Bei `worldS` ≈ 529 m haben die 12 Wagen unterschiedliche Fahrtrichtungen
   (ca. −0,158 rad vorn bis −0,007 rad hinten); Wagen und 11 Übergangsbälge folgen einzeln der Trasse.
 - **Picker-Einfrierung:** Zusätzlich zur Simulation stehen im Live-Picker auch Wolken, Rotoren
-  und Türbewegung (Animationszeit `animSec`).
+  und Türbewegung (Animationszeit `animSec`). Mit Fahrphysik eingefroren: `elapsed` und
+  `physics.distanceM` blieben über 1,0 s unverändert; nach dem Schließen lief die Fahrt weiter.
+- **Heckwagen-Räder:** Im Browser alle 12 Wagen geprüft: Die Rad-Instanzen des Heckwagens
+  liegen exakt unter den gespiegelten Drehgestellen (Bogie-Mitten lokal +6,3 m und −9,7 m;
+  Räder bei −10,95 / −8,45 / +5,05 / +7,55 m; maximale Abweichung 0,0000 m).
+- **Fahrphysik (Node und Browser):** ICE 4 erreicht aus dem Stand 250 km/h in 28,5 s,
+  Bremsweg aus 250 km/h 695 m (20,1 s); bei +20 ‰ 660 m, bei −20 ‰ 734 m. Rollenlassen
+  aus 100 km/h über 30 s: +20 ‰ → 76,2 km/h, 0 ‰ → 95,9 km/h, −20 ‰ → 115,6 km/h.
+  ICE Spezial erreicht 1.000.000 km/h in 1,24 s und bremst in 1,25 s (ca. 173 km).
+- **Zeitraffer-Trennung:** Bei gehaltenem `W` stieg `routePos` rund 100-mal so schnell wie
+  die physische Fahrstrecke (`physics.distanceM`); Messverhältnis 101,7 (×100 plus Rundung).
+- **HUD/Cockpit:** „Neigung“ und „Bremsweg“ aktualisieren sich live (z. B. 43 km/h → 21 m,
+  52 km/h → 31 m); Auswahlfenster zeigt „Masse 520 t · Zugkraft 1.400 kN · Bremsweg aus Max 695 m“
+  und „0 → Max 28,5 s“.
+- **ICE Spezial (Physikmodus):** `topSpeed` 1.000.000 km/h, HUD 996.250 km/h nach dem
+  Loslassen, Bremsweg-Anzeige 171,3 km; Bremsen stoppt auf 0 km/h.
+- **Türen/Ankunft:** Türen schließen/öffnen im Stand, werden bei Fahrt abgelehnt; bei offenen
+  Türen hält die Simulation den Zug fest bzw. bremst ihn automatisch bis zum Stand (auch auf
+  Gefälle). Ankunft mit Neustart setzt `rideId` hoch und `speed`, `physics.distanceM`,
+  `elapsed` zurück.
+- **Mobil (390×844):** Kein horizontales Überlaufen; Neigungs-/Bremswegzeile bleibt innerhalb
+  des Viewports (y 822–832) und überdeckt die Steuerung nicht.
+- **Einzeldatei:** `/db-simulator-3d.html` lädt mit Engine `3d`, Auswahlfenster, Fahrt und
+  Führerstand ohne Konsolenfehler; keine eigenen externen Skript-/Stilressourcen, keine
+  Debug-Hooks im Produktionsbuild.
 - **Bestand:** `/royale` lädt weiterhin (HTTP 200, kein Simulator-DOM).
 
 ### Nicht oder nur eingeschränkt geprüft
@@ -219,23 +305,27 @@ Geprüft mit echten Eingaben und Screenshots (`qa/3d-*.png`, nicht im Repository
   von der Bildrate entkoppelt, aber auf 0,25 s pro Frame begrenzt: Bis etwa 4 fps läuft sie
   in Echtzeit, darunter verlangsamt (bei 3 s gehaltenem `W` wurden ca. 1,5 s Simulationszeit
   gemessen). Auf echter Hardware mit GPU wurde nicht gemessen; eine Aussage zu 60 fps ist nicht belegt.
-- **Bekannte Einschränkungen:** Die Räder drehen sich nicht sichtbar mit. Im Führerstand
-  überdeckt das untere HUD teilweise die unteren Anzeigenbereiche. Der erste Frame nach
-  Fahrtstart baut alle Startabschnitte auf einmal auf und kann kurz ruckeln. Die
-  Cockpit-Bedienelemente sind nicht einzeln mit der Maus bedienbar.
+- **Bekannte Einschränkungen:** Die Räder drehen sich nicht sichtbar mit. Die simulierte
+  Steigung ist nicht als sichtbares Gefälle in der 3D-Trasse dargestellt. Die Fahrphysik-
+  Kräfte sind für den Zeitrafferbetrieb skaliert (siehe Phase 4). Im Führerstand überdeckt das
+  untere HUD teilweise die unteren Anzeigenbereiche. Der erste Frame nach Fahrtstart baut alle
+  Startabschnitte auf einmal auf und kann kurz ruckeln. Die Cockpit-Bedienelemente sind nicht
+  einzeln mit der Maus bedienbar.
 - **Ton:** Audio-Pfad nicht hörbar geprüft (keine Audioausgabe im Testbrowser).
 - **2D-Fallback:** nicht ausgelöst, da WebGL verfügbar war.
+- **Einzeldatei per `file://`:** nicht direkt geöffnet (nur über den Dev-Server); es gibt keine
+  absoluten Asset-Pfade, aber ein manueller Doppelklick-Test steht aus.
 - **Mobil-Picker:** „Fahrt starten“ liegt unterhalb des sichtbaren Bereichs und erfordert Scrollen
   (bestehendes Layout); die Scrollbarkeit des Modals ist vorhanden.
 
 ## 7. Nächste Schritte
 
-1. **Fahrphysik (Phase 4):** Masse, Zugkraft, Bremswege, Trägheit, Neigungen und
-   Geschwindigkeitsüberwachung; Trennung von Zeitraffer und Fahrphysik.
-2. **Führerstand ausbauen (Phase 3):** besser lesbare Anzeigen ohne HUD-Überdeckung,
+1. **Gleissystem und Signale (Phase 5):** Signalbegriffe statt statisch grün, Weichen,
+   Streckengeschwindigkeiten aus dem Neigungs-/Streckenprofil, Bremsweg-Überwachung.
+2. **Sichtbare Steigungen und Kurven (Phase 6):** Höhenprofil auch in der 3D-Trasse,
+   Kurvenwiderstand, offene Geodaten prüfen, Flüsse und echte Bahnhofsnamen.
+3. **Führerstand ausbauen (Phase 3):** besser lesbare Anzeigen ohne HUD-Überdeckung,
    interaktive Hebel, Sitz-/Kamerapositionen, Türsteuerung im Cockpit.
-3. **Gleissystem (Phase 5):** Weichen, Signalbegriffe, Streckengeschwindigkeiten,
-   Bahnhofsgleise und ein echtes topologisches Streckenmodell.
-4. **Welt (Phase 6):** offene Geodaten (z. B. OpenStreetMap/OpenRailwayMap) prüfen,
-   Höhenprofil, Flüsse, echte Bahnhofsnamen; Streaming-Behalter für größere Distanzen.
+4. **Fahrphysik verfeinern (Phase 4):** Zugkraftkennlinien je Baureihe, Schleudern/Gleiten,
+   Druckluftbremse, tatsächliche Vorbildwerte statt Spielskalierung.
 5. **Später (Phase 7/8):** KI-Züge, Wetter, Tageszeit, Passagiere; danach Bus/Flug.

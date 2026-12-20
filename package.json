@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-single.mjs",
+    "build:single": "node scripts/build-single.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -3,6 +3,9 @@ import { TRAINS, ROUTES } from './data.js'
 import { renderScene } from './scene.js'
 import { createAudio } from './audio.js'
 import { createTrainWorld } from '../sim3d/TrainWorld.js'
+import {
+  createPhysicsState, stepPhysics, gradientAt, formatGradient, formatPhysicsDistance,
+} from './physics.js'
 import SetupModal, { PauseOverlay, ArrivalOverlay } from './SetupModal.jsx'
 import { IconChevron, IconCamera, IconVolume, IconVolumeOff, IconExpand, IconPause, IconPlay, IconPlan, IconClock } from './Icons.jsx'
 
@@ -52,6 +55,8 @@ function makeSim(train, route, mode) {
   return {
     train, route, mode, speed: 0, routePos: 0, totalDistance: 0, worldMeters: 0, doorsOpen: true, topSpeed: 0,
     elapsed: 0, simSeconds: 8 * 3600 + 12 * 60, bendN: curveTarget(0, route.seed), lastInput: 'coast', arrived: false,
+    physics: createPhysicsState(), gradientPermille: 0, brakingDistanceM: 0,
+    gradientText: formatGradient(0), brakingDistanceText: '—',
   }
 }
 
@@ -80,6 +85,8 @@ function buildHud(sim) {
     doorsOpen: sim.doorsOpen, statusKey, status: STATUS[statusKey], nextName, nextLabel, nextDistText, nextSub, nextIdx,
     progress, clock: clockString(sim.simSeconds), etaNext: supersonicFree ? 'ohne Ende' : `Ankunft ${clockString(etaSec)}`,
     elapsedText: elapsedString(sim.elapsed), throttle: sim.lastInput === 'power', brakeActive: sim.lastInput === 'brake',
+    gradientText: sim.gradientText || formatGradient(0), brakingDistanceText: sim.brakingDistanceText || '—',
+    gradientPermille: sim.gradientPermille || 0,
     mode, supersonicFree,
   }
 }
@@ -89,7 +96,8 @@ function previewHud(train, route, mode) {
   return {
     speedText: '0', topSpeedText: '0', topSpeed: 0, ratio: 0, doorsOpen: true, statusKey: 'doors', status: STATUS.doors,
     nextName: info.next.name, nextLabel: 'Nächster Halt', nextDistText: formatDist(info.dist), nextSub: info.next.platform,
-    nextIdx: info.index, progress: 0, clock: '08:12', etaNext: 'Ankunft 08:12', elapsedText: '0,0 s', throttle: false, brakeActive: false, mode, supersonicFree: false,
+    nextIdx: info.index, progress: 0, clock: '08:12', etaNext: 'Ankunft 08:12', elapsedText: '0,0 s', throttle: false, brakeActive: false,
+    gradientText: formatGradient(0), brakingDistanceText: '—', gradientPermille: 0, mode, supersonicFree: false,
   }
 }
 
@@ -252,16 +260,27 @@ export default function DbSimulator() {
       if (wantPower && sim.doorsOpen) {
         if (sim.speed < 0.5) { sim.doorsOpen = false; sim.lastInput = 'coast'; sim.inputLatch = true } else { sim.doorsOpen = false }
       }
-      const latched = sim.inputLatch; sim.inputLatch = false
-      if (wantPower && !sim.doorsOpen && !latched) {
-        sim.speed = Math.min(train.maxSpeed, sim.speed + train.accel * dt); sim.lastInput = 'power'
-      } else if (wantBrake) {
-        sim.speed = Math.max(0, sim.speed - train.brake * dt); sim.lastInput = 'brake'
-      } else if (!latched) {
-        sim.speed = Math.max(0, sim.speed - train.coast * dt); sim.lastInput = 'coast'
-      }
-      if (sim.speed >= train.maxSpeed - 0.001 && wantPower) sim.speed = train.maxSpeed
+      const latched = !!sim.inputLatch; sim.inputLatch = false
+      const powered = wantPower && !sim.doorsOpen && !latched
+      const braking = wantBrake && !latched
+      // Bei offenen Türen darf der Zug nicht weiterrollen (auch nicht auf Gefälle):
+      // unter 0,05 km/h wird festgehalten, darüber automatisch gebremst.
+      const doorHold = sim.doorsOpen && !wantPower && sim.speed < 0.05
+      const doorBrake = sim.doorsOpen && !wantPower && !doorHold
+      // Fahrphysik in Echtzeit (SI-Einheiten). Der Zeitraffer wird erst danach auf
+      // Streckenfortschritt und Uhr angewandt und beeinflusst keine Kraft und keinen Bremsweg.
+      const gradientPermille = gradientAt(sim.physics.distanceM, route)
+      const ph = stepPhysics(sim.physics, train, {
+        power: powered, brake: braking || doorBrake, hold: latched || doorHold,
+      }, dt, { gradientPermille })
+      sim.speed = ph.speedKmh
+      sim.gradientPermille = ph.gradientPermille
+      sim.brakingDistanceM = ph.brakingDistanceM
+      sim.gradientText = formatGradient(ph.gradientPermille)
+      sim.brakingDistanceText = formatPhysicsDistance(ph.brakingDistanceM)
+      sim.lastInput = latched || doorHold ? 'coast' : powered ? 'power' : (braking || doorBrake) ? 'brake' : 'coast'
       if (sim.speed > sim.topSpeed) sim.topSpeed = sim.speed
+      // Zeitraffer: nur Streckenfortschritt und Simulationsuhr, nicht die Physik.
       const dkm = sim.speed / 3600 * train.timeScale * dt
       if (mode === 'free') {
         sim.routePos = (sim.routePos + dkm) % route.lengthKm; sim.totalDistance += dkm
@@ -403,6 +422,9 @@ export default function DbSimulator() {
               </div>
               <div className="dbs-gauge" aria-hidden="true">{Array.from({ length: 34 }, (_, i) => <i key={i} className={i / 33 <= hud.ratio ? 'on' : ''} />)}</div>
               <div className={`dbs-status is-${hud.statusKey}`}><i />{hud.status}</div>
+              <div className="dbs-phys" title="Fahrphysik: aktuelle Neigung und Bremsweg aus der jetzigen Geschwindigkeit">
+                <span>Neigung <b>{hud.gradientText}</b></span><span>Bremsweg <b>{hud.brakingDistanceText}</b></span>
+              </div>
             </section>
             <section className="dbs-next" aria-label="Nächster Halt">
               <div className="dbs-next-head"><small>{hud.nextLabel}</small><b>{hud.nextDistText}</b></div>

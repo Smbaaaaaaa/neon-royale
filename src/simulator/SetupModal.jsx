@@ -2,12 +2,13 @@ import { TRAINS, ROUTES } from './data.js'
 import GermanyMap from './GermanyMap.jsx'
 import TrainArt from './TrainArt.jsx'
 import { IconClose, IconArrow, IconRail, IconChevron } from './Icons.jsx'
+import { zeroToMaxSeconds, getPhysicsSummary, formatPhysicsDistance } from './physics.js'
 
 const fmt = (n) => new Intl.NumberFormat('de-DE').format(n)
 const fmt1 = (n) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(n)
 const MODEL_NOTE = { ice4: '3D-Detailmodell', ice3: '3D-Variante', ic2: '3D-Variante, vereinfacht', spezial: '3D-Sondervariante' }
 
-function zeroToMax(t) { const s = t.maxSpeed / t.accel; return s >= 10 ? `${fmt1(s)} s` : `${fmt1(s)} s` }
+function zeroToMax(t) { return `${fmt1(zeroToMaxSeconds(t))} s` }
 function planTime(t, r) {
   if (t.maxSpeed >= 100000) return `${fmt1(r.lengthKm / t.maxSpeed * 3600)} s`
   const h = Math.floor(r.cruiseMinutes / 60), m = Math.round(r.cruiseMinutes % 60)
@@ -15,6 +16,7 @@ function planTime(t, r) {
 }
 
 export default function SetupModal({ sel, train, route, onChange, onStart, onClose, canClose }) {
+  const phys = getPhysicsSummary(train)
   return (
     <div className="dbs-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget && canClose) onClose() }}>
       <section className="dbs-modal" role="dialog" aria-modal="true" aria-labelledby="dbs-picker-title">
@@ -86,6 +88,11 @@ export default function SetupModal({ sel, train, route, onChange, onStart, onClo
                 <div><dt>Reisezeit</dt><dd>{planTime(train, route)}</dd></div>
                 <div><dt>Zeitraffer</dt><dd>×{train.timeScale}</dd></div>
               </dl>
+              <p className="dbs-phys-note">
+                {train.special
+                  ? `Masse ${fmt(phys.massT)} t · Sondermodus mit extremer Zug- und Bremskraft`
+                  : `Masse ${fmt(phys.massT)} t · Zugkraft ${fmt(phys.tractionKN)} kN · Bremsweg aus Max ${formatPhysicsDistance(phys.brakingFromMaxM)}`}
+              </p>
             </div>
           </aside>
         </div>

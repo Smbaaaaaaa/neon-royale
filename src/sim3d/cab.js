@@ -55,16 +55,19 @@ function drawMain(c, s) {
   ctx.fillText(s.special ? '1 MIO' : String(s.maxSpeed), w - 84, 156)
   // Statuszeile
   ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(20, 250, w - 40, 1.5)
+  const gradient = s.gradientPermille || 0
+  const gradCol = gradient > 0.5 ? '#ffb86b' : gradient < -0.5 ? '#7cffb0' : '#b8cbd6'
   const rows = [
     ['ANTRIEB', s.throttle ? 'LEISTUNG' : '—', s.throttle ? '#7cffb0' : '#607886'],
     ['BREMSE', s.brakeActive ? 'AKTIV' : '—', s.brakeActive ? '#ff7b6e' : '#607886'],
     ['TÜREN', s.doorsOpen ? 'OFFEN' : 'GESCHLOSSEN', s.doorsOpen ? '#ffc857' : '#7cffb0'],
-    ['ZUGSICHERUNG', 'AKTIV', '#7cffb0'],
+    ['NEIGUNG', s.gradientText || '0 ‰', gradCol],
+    ['BREMSWEG', s.brakingDistanceText || '—', '#d6e4ec'],
   ]
   rows.forEach(([k, v, col], i) => {
-    const y = 282 + i * 25
-    ctx.textAlign = 'left'; ctx.fillStyle = '#7f97a6'; ctx.font = `600 15px ${UI}`; ctx.fillText(k, 26, y)
-    ctx.textAlign = 'right'; ctx.fillStyle = col; ctx.font = `700 15px ${UI}`; ctx.fillText(v, w - 26, y)
+    const y = 276 + i * 20.5
+    ctx.textAlign = 'left'; ctx.fillStyle = '#7f97a6'; ctx.font = `600 14px ${UI}`; ctx.fillText(k, 26, y)
+    ctx.textAlign = 'right'; ctx.fillStyle = col; ctx.font = `700 14px ${UI}`; ctx.fillText(v, w - 26, y)
   })
   c.tex.needsUpdate = true
 }
@@ -288,6 +291,7 @@ export function createCabInterior(spec, trainMats, M) {
     speed: 0, maxSpeed: 250, ratio: 0, doorsOpen: true, throttle: false, brakeActive: false,
     nextName: '—', nextDistText: '', nextSub: '', clock: '08:12', progress: 0, freeMode: false, mode: 'plan',
     line: '', trainName: spec.label, special: spec.id === 'spezial', status: 'BEREIT',
+    gradientPermille: 0, gradientText: '0 ‰', brakingDistanceText: '—',
   }
 
   const api = {
@@ -308,7 +312,7 @@ export function createCabInterior(spec, trainMats, M) {
       // Tür-LED
       ledDoor.material = s.doorsOpen ? cm.yellow : cm.warm
       // Anzeigen nur bei Änderungen neu zeichnen (max. ca. 5 Hz)
-      const key = [Math.round(s.speed), s.maxSpeed, s.doorsOpen, s.throttle, s.brakeActive, s.nextName, s.nextDistText, s.nextSub, s.clock, Math.round((s.progress || 0) * 200), s.freeMode, s.line, s.status].join('|')
+      const key = [Math.round(s.speed), s.maxSpeed, s.doorsOpen, s.throttle, s.brakeActive, s.nextName, s.nextDistText, s.nextSub, s.clock, Math.round((s.progress || 0) * 200), s.freeMode, s.line, s.status, s.gradientText, s.brakingDistanceText, Math.round((s.gradientPermille || 0) * 10)].join('|')
       if (key !== lastKey && time - lastDraw > 0.12) { lastKey = key; lastDraw = time; redraw(s) }
     },
     dispose() {

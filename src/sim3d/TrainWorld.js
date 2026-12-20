@@ -202,6 +202,9 @@ export function createTrainWorld(canvas) {
       brakeActive: lastInput === 'brake', nextName, nextDistText, nextSub, distKm,
       clock: clockOf(st.simSeconds ?? (8 * 3600 + 12 * 60)), progress, freeMode: mode === 'free', line: route.line,
       status, special, currentSpeed: speed,
+      gradientPermille: st.gradientPermille || 0,
+      gradientText: st.gradientText || '0 ‰',
+      brakingDistanceText: st.brakingDistanceText || '—',
     }
   }
 
