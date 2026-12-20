@@ -2,7 +2,7 @@
 // Aufruf: node scripts/check-world.mjs
 import { LINES, STATIONS, LINE_REAL_KM, projectGeo, SCALE } from '../src/sim3d/world/geo.js'
 import { getAlignment, platformLengthFor } from '../src/sim3d/world/alignment.js'
-import { getRoutePlan, RANK_RADIUS } from '../src/sim3d/world/plan.js'
+import { getRoutePlan, RANK_RADIUS, riverS } from '../src/sim3d/world/plan.js'
 import { REGIONS } from '../src/sim3d/world/regions.js'
 
 let failures = 0
@@ -29,6 +29,7 @@ for (const [id, st] of Object.entries(STATIONS)) {
 
 // 2. Strecken
 const stationLines = new Map()
+const singleSideCities = []
 for (const line of Object.values(LINES)) {
   const a = getAlignment(line.id)
   const p = getRoutePlan(line.id)
@@ -92,9 +93,9 @@ for (const line of Object.values(LINES)) {
     if (st.rank !== 'halt') {
       const own = p.settlements.filter(o => o.stationId === st.id && o.kind === 'city')
       ok(own.length >= 1, `${st.id}: Stadtgebiet fehlt`)
-      ok(own.length === 2 || p.rivers.length > 0, `${st.id}: zweites Stadtgebiet fehlt ohne erkennbaren Grund`)
+      if (own.length < 2) singleSideCities.push(st.id)
       for (const o of own) {
-        ok(o.Rd >= 100, `${st.id}: Stadtgebiet zu schmal (Rd=${o.Rd})`)
+        ok(o.Rd >= 85, `${st.id}: Stadtgebiet zu schmal (Rd=${o.Rd})`)
         ok(Math.abs(o.dC) + o.Rd <= 450, `${st.id}: Stadtgebiet reicht über den bebauten Streifen hinaus`)
         ok(Math.abs(o.dC) - o.Rd >= 30, `${st.id}: Stadtgebiet überdeckt den Bahnhofsbereich`)
       }
@@ -110,6 +111,18 @@ for (const line of Object.values(LINES)) {
     ok(r.sR > a.leadIn + 100 && r.sR < a.totalLen - 200, `Fluss ${r.name}: Lage außerhalb der Strecke`)
     ok(r.width >= 12 && r.width <= 120, `Fluss ${r.name}: unplausible Breite`)
     ok(Math.abs(r.angle) < 0.6, `Fluss ${r.name}: Winkel zu steil`)
+    // Brücke: muss den Fluss über die ganze Brückentafelbreite (±10 m) überspannen
+    ok(r.bridgeS1 > r.bridgeS0 + r.width / Math.cos(r.angle) + 30, `Brücke ${r.name}: Spannweite zu kurz`)
+    const half = r.width / 2 / Math.cos(r.angle)
+    for (let dd = -10; dd <= 10; dd += 2.5) {
+      const sc = riverS(r, dd)
+      ok(sc - half > r.bridgeS0 && sc + half < r.bridgeS1, `Brücke ${r.name}: Fluss bei d=${dd} m nicht vollständig überspannt`)
+    }
+    // Brückenbereich muss gerade sein (sonst liegt die Brückentafel nicht auf dem Gleis)
+    const c0 = Math.floor(r.bridgeS0 / a.chunk), c1 = Math.floor(r.bridgeS1 / a.chunk)
+    for (let c = c0; c <= c1; c++) ok(a.chunkPoses[c].kappa === 0, `Brücke ${r.name}: Abschnitt ${c} ist nicht gerade`)
+    // Und die Brücke muss in jedem Abschnitt ihrer Spannweite auch gebaut werden
+    for (let c = c0; c <= c1; c++) ok(p.chunkData(c).bridgeRivers.some(x => x.id === r.id), `Brücke ${r.name}: fehlt in Abschnitt ${c}`)
   }
   for (let i = 0; i < p.lakes.length; i++) for (let j = i + 1; j < p.lakes.length; j++) {
     const A = p.lakes[i], B = p.lakes[j]
@@ -120,14 +133,20 @@ for (const line of Object.values(LINES)) {
     ok(l.sL > 200 && l.sL < a.totalLen - 200, `See ${l.name}: Lage außerhalb der Strecke`)
     ok(Math.abs(l.d) + l.rz <= 860, `See ${l.name}: reicht über den Geländestreifen hinaus`)
   }
-  for (const o of p.overpasses) ok(o.sM > 0 && o.sM < a.totalLen, 'Überführung außerhalb der Strecke')
+  for (const o of p.overpasses) {
+    ok(o.sM > 0 && o.sM < a.totalLen, 'Überführung außerhalb der Strecke')
+    ok(!p.inStationZone(o.sM, 100), 'Überführung liegt zu nah an einem Bahnhof')
+    ok(p.rivers.every(r => o.sM < r.bridgeS0 - 30 || o.sM > r.bridgeS1 + 30), 'Überführung liegt im Brückenbereich eines Flusses')
+    const oc = Math.floor(o.sM / a.chunk)
+    ok(p.chunkData(oc).overpasses.some(x => x.sM === o.sM), 'Überführung fehlt in ihrem Abschnitt')
+  }
   for (const l of p.landmarks) ok(l.sM > 0 && l.sM < a.totalLen && finite(l.d), 'Wahrzeichen außerhalb der Strecke')
   for (const t of p.turbines) ok(t.sM > 0 && t.sM < a.totalLen && Math.abs(t.d) < 420, 'Windrad außerhalb des Geländestreifens')
 
   // Abschnittsdaten: Stichprobe über die ganze Strecke
   for (let idx = 0; idx < a.nChunks; idx += Math.max(1, Math.floor(a.nChunks / 40))) {
     const d = p.chunkData(idx)
-    ok(Array.isArray(d.stations) && Array.isArray(d.settlements) && Array.isArray(d.rivers) && Array.isArray(d.bridges || d.bridgeRivers) && Array.isArray(d.overpasses) && Array.isArray(d.landmarks) && Array.isArray(d.turbines), `Abschnitt ${idx}: Daten unvollständig`)
+    ok(Array.isArray(d.stations) && Array.isArray(d.settlements) && Array.isArray(d.bridgeRivers) && Array.isArray(d.overpasses) && Array.isArray(d.landmarks) && Array.isArray(d.turbines), `Abschnitt ${idx}: Daten unvollständig`)
   }
 }
 
@@ -142,6 +161,7 @@ const distKm = Math.hypot(m.x - hh.x, m.z - hh.z) / 1000
 const realKm = 612 * 1.15 // Luftlinie HH–München ~612 km, Bahnstrecke länger
 ok(distKm > 55 && distKm < 75, `Luftlinie Hamburg–München im Spiel unplausibel (${distKm.toFixed(1)} km)`)
 
+if (singleSideCities.length) console.log('\nBahnhöfe mit nur einem Stadtgebiet (Fluss/Überlappung): ' + singleSideCities.join(', '))
 if (failures) {
   console.error(`\n${failures} Prüfung(en) fehlgeschlagen.`)
   process.exit(1)

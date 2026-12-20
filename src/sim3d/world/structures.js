@@ -1,9 +1,9 @@
 // Brücken, Flüsse, Seen, Straßenüberführungen und alpine Bergkulisse.
 import * as THREE from 'three'
-import { boxGeo, rodGeo, cylGeo, createGeoBag, colorize, mergeAll } from '../geometry.js'
+import { boxGeo, rodGeo, cylGeo, colorize, mergeAll, arcPoint } from '../geometry.js'
 import { terrainY, mountainColor } from './surface.js'
 import { riverS, lakeDist, waterInfluence } from './plan.js'
-import { clamp, hash, lerp, smoothstep } from './noise.js'
+import { clamp, hash } from './noise.js'
 
 // ---------- Hilfsgeometrie ----------
 function quad4(a, b, c, d, color) {
@@ -82,159 +82,108 @@ export function buildStaticWater(plan, M) {
 }
 
 // ---------- Eisenbahnbrücke über einen Fluss (Abschnittsweise) ----------
+// Alle Teile werden in Abschnittskoordinaten gebaut (x = quer, z = -(s - cs), y = Höhe).
+// Die Abschnittsgruppe setzt der WorldStreamer an die vorberechnete Abschnittslage.
+// Brückenbereiche werden in alignment.js gerade gehalten, damit Brückentafel, Träger
+// und Pfeiler exakt unter dem Gleis liegen.
 export function addBridgeChunk(solid, M, ctx, P) {
-  const { chunk, align, plan } = ctx
-  const cs = chunk.start, pe = chunk.pose
+  const { chunk, plan } = ctx
+  const cs = chunk.start, ce = cs + chunk.chunk
   const data = plan.chunkData(chunk.index)
-  const toWorld = (lx, lz) => ({ x: pe.x + lx * Math.cos(pe.h) - lz * Math.sin(pe.h), z: pe.z + lx * Math.sin(pe.h) + lz * Math.cos(pe.h) })
   for (const r of data.bridgeRivers) {
-    const halfSpan = (r.width / 2 + 50) / Math.cos(r.angle) + 6
-    const s0 = r.sR - halfSpan, s1 = r.sR + halfSpan
-    const a = Math.max(s0, cs - 2), b = Math.min(s1, cs + chunk.chunk + 2)
+    const s0 = r.bridgeS0, s1 = r.bridgeS1
+    const a = Math.max(s0, cs - 2), b = Math.min(s1, ce + 2)
     if (b <= a) continue
-    const addBox = (w, h, d, { x = 0, y = 0, z = 0, c }) => {
-      const g = boxGeo(w, h, d, { x: 0, y, z, c }); g.applyMatrix4(new THREE.Matrix4().makeRotationY(-pe.h).setPosition(pe.x, 0, pe.z)); solid.add(M.settlement, g)
-    }
-    // In Weltkoordinaten relativ zum Abschnitt: Pe + Rotation * (lx, lz)
-    const local = (s, d) => {
-      const p = { x: d, z: -(s - cs) } // kappa = 0 im Brückenbereich (Brücken liegen nicht in Bahnhofskurven)
-      return { lx: p.x, lz: p.z }
-    }
-    const place = (g, s, y, d) => {
-      const l = local(s, d)
-      g.applyMatrix4(new THREE.Matrix4().makeRotationY(-pe.h).setPosition(pe.x, 0, pe.z))
-      g.translate(l.lx, y, l.lz)
-      return g
-    }
+    const len = b - a, zMid = -((a + b) / 2 - cs)
+    const addBox = (w, h, d, x, y, z, c) => solid.add(M.settlement, boxGeo(w, h, d, { x, y, z, c }))
     // Brückentafel unter dem Gleisbett
-    {
-      const g = boxGeo(6.6, 0.62, 0, { c: '#8d8c86' })
-      const len = b - a, mid = (a + b) / 2
-      const deck = new THREE.BoxGeometry(6.6, 0.62, len)
-      const col = new THREE.Color('#8d8c86'); const n = deck.attributes.position.count; const arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b } deck.setAttribute('color', new THREE.BufferAttribute(arr, 3))
-      deck.applyMatrix4(new THREE.Matrix4().makeRotationY(-pe.h).setPosition(pe.x, 0, pe.z))
-      deck.translate(0, -0.86, -(mid - cs))
-      solid.add(M.settlement, deck); g.dispose()
-    }
+    addBox(6.6, 0.62, len, 0, -0.86, zMid, '#8d8c86')
     // Längsträger und Geländer beidseitig
     for (const d of [-3.55, 3.55]) {
-      const len = b - a, mid = (a + b) / 2
-      const tp = new THREE.BoxGeometry(0.34, 1.35, len, 1, 1, 1)
-      const col = new THREE.Color('#4d585f'); const n = tp.attributes.position.count; const arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b } tp.setAttribute('color', new THREE.BufferAttribute(arr, 3))
-      tp.applyMatrix4(new THREE.Matrix4().makeRotationY(-pe.h).setPosition(pe.x, 0, pe.z))
-      tp.translate(d, -0.15, -(mid - cs))
-      solid.add(M.settlement, tp)
-      // Geländerstange
-      const l = local(mid, d)
-      const rail = rodGeo([pe.x + l.lx * Math.cos(pe.h) - l.lz * Math.sin(pe.h), 0.95, pe.z + l.lx * Math.sin(pe.h) + l.lz * Math.cos(pe.h)],
-        [pe.x + l.lx * Math.cos(pe.h) - (l.lz + len) * Math.sin(pe.h), 0.95, pe.z + l.lx * Math.sin(pe.h) + (l.lz + len) * Math.cos(pe.h)], 0.045, 5)
-      if (rail) { const cg = new THREE.Color('#6f7a80'); const nn = rail.attributes.position.count; const aa = new Float32Array(nn * 3); for (let i = 0; i < nn; i++) { aa[i * 3] = cg.r; aa[i * 3 + 1] = cg.g; aa[i * 3 + 2] = cg.b } rail.setAttribute('color', new THREE.BufferAttribute(aa, 3)); solid.add(M.settlement, rail) }
+      addBox(0.34, 1.35, len, d, -0.15, zMid, '#4d585f')
+      const rail = rodGeo([d, 0.95, -(a - cs)], [d, 0.95, -(b - cs)], 0.045, 5, '#6f7a80')
+      if (rail) solid.add(M.settlement, rail)
     }
-    // Brückenpfeiler im Flussbett
-    const nPiers = Math.max(2, Math.round((2 * halfSpan - 26) / 24))
+    // Brückenpfeiler im Flussbett (nur die Pfeiler, die in diesem Abschnitt liegen)
+    const nPiers = Math.max(2, Math.round((s1 - s0 - 26) / 28))
     for (let k = 0; k <= nPiers; k++) {
       const sP = s0 + 13 + (k * (s1 - s0 - 26)) / nPiers
-      if (sP < cs + 1 || sP > cs + chunk.chunk - 1) continue
-      for (const d of [-1.9, 1.9]) {
-        const col = cylGeo(0.62, 0.74, 5.6, 10, { c: '#9a988f' })
-        solid.add(M.settlement, place(col, sP, -3.9, d))
-      }
-      const cap = boxGeo(6.0, 0.55, 1.5, { c: '#8f8d86' })
-      solid.add(M.settlement, place(cap, sP, -1.12, 0))
+      if (sP < cs + 1 || sP > ce - 1) continue
+      const zP = -(sP - cs)
+      for (const d of [-1.9, 1.9]) solid.add(M.settlement, cylGeo(0.62, 0.74, 5.6, 10, { x: d, y: -3.9, z: zP, c: '#9a988f' }))
+      addBox(6.0, 0.55, 1.5, 0, -1.12, zP, '#8f8d86')
     }
     // Widerlager an beiden Ufern
     for (const sA of [s0, s1]) {
-      if (sA < cs - 1 || sA > cs + chunk.chunk + 1) continue
-      const wall = boxGeo(7.6, 6.4, 1.5, { c: '#9b9990' })
-      solid.add(M.settlement, place(wall, sA, -3.2, 0))
-      const wing = boxGeo(8.8, 0.45, 2.2, { c: '#b0aea4' })
-      solid.add(M.settlement, place(wing, sA, 0.32, 0))
+      if (sA < cs - 1 || sA > ce + 1) continue
+      const zA = -(sA - cs)
+      addBox(7.6, 6.4, 1.5, 0, -3.2, zA, '#9b9990')
+      addBox(8.8, 0.45, 2.2, 0, 0.32, zA, '#b0aea4')
     }
   }
+  void P
 }
 
 // ---------- Straßenüberführung mit Rampen und Anschlussstraßen ----------
 export function addOverpassChunk(solid, M, ctx, P) {
-  const { chunk, align, plan } = ctx
-  const cs = chunk.start, pe = chunk.pose
+  const { chunk, plan } = ctx
+  const cs = chunk.start
   const data = plan.chunkData(chunk.index)
-  const toWorld = (lx, lz) => ({ x: pe.x + lx * Math.cos(pe.h) - lz * Math.sin(pe.h), z: pe.z + lx * Math.sin(pe.h) + lz * Math.cos(pe.h) })
-  const groundWorld = (s, d) => {
-    const lx = d, lz = -(s - cs)
-    const w = toWorld(lx, lz)
-    return terrainY(plan, P, s, d, w.x, w.z)
-  }
   for (const o of data.overpasses) {
-    const sM = o.sM, skew = o.angle
-    const lAt = (ds, dd) => { const p = { x: dd, z: -(sM + ds - cs) }; return { lx: p.x, lz: p.z } }
-    const frame = new THREE.Matrix4().makeRotationY(-pe.h + skew).setPosition(pe.x, 0, pe.z)
-    // Hilfsfunktion: Box im Brückenrahmen (x = quer, z = längs der Straße)
-    const addF = (bag, mat, w, h, d, opts) => { const g = boxGeo(w, h, d, opts); g.applyMatrix4(frame); bag.add(mat, g); return g }
-    const baseP = lAt(0, 0)
-    const shift = new THREE.Matrix4().makeTranslation(baseP.lx, 0, baseP.lz)
-    const fMat = new THREE.Matrix4().multiplyMatrices(shift, frame)
-    const addFr = (mat, w, h, d, opts) => { const g = boxGeo(w, h, d, opts); g.applyMatrix4(fMat); solid.add(mat, g) }
-    const roadW = o.width
-    // Deck und Fahrbahn über dem Gleis
+    const sM = o.sM, skew = o.angle, roadW = o.width
+    // Rahmen der Straße in Abschnittskoordinaten: Ursprung auf dem Gleis, um `skew` gedreht
+    const p = arcPoint(chunk.kappa, sM - cs, 0)
+    const fMat = new THREE.Matrix4().makeRotationY(-p.h + skew).setPosition(p.x, 0, p.z)
+    const addFr = (w, h, d, opts) => solid.add(M.settlement, boxGeo(w, h, d, opts).applyMatrix4(fMat))
+    const localPt = (x, y, z) => { const v = new THREE.Vector3(x, y, z).applyMatrix4(fMat); return [v.x, v.y, v.z] }
+    const groundAt = (d) => { const w = plan.worldAtSD(sM, d); return terrainY(plan, P, sM, d, w.x, w.z) }
     const deckHalf = 9.6
-    addFr(M.settlement, deckHalf * 2, 0.6, roadW + 1.6, { y: 7.55, c: '#9c9a93' })
-    addFr(M.settlement, deckHalf * 2, 0.05, roadW - 0.6, { y: 7.88, c: '#3d4145' })
+    // Deck und Fahrbahn über dem Gleis
+    addFr(deckHalf * 2, 0.6, roadW + 1.6, { y: 7.55, c: '#9c9a93' })
+    addFr(deckHalf * 2, 0.05, roadW - 0.6, { y: 7.88, c: '#3d4145' })
     // Brüstungen
     for (const sz of [-1, 1]) {
-      addFr(M.settlement, deckHalf * 2, 0.85, 0.28, { y: 8.28, z: sz * (roadW / 2 + 0.56), c: '#b4b2aa' })
-      addFr(M.settlement, deckHalf * 2, 0.08, 0.08, { y: 8.78, z: sz * (roadW / 2 + 0.56), c: '#5a6368' })
+      addFr(deckHalf * 2, 0.85, 0.28, { y: 8.28, z: sz * (roadW / 2 + 0.56), c: '#b4b2aa' })
+      addFr(deckHalf * 2, 0.08, 0.08, { y: 8.78, z: sz * (roadW / 2 + 0.56), c: '#5a6368' })
     }
     // Widerlager links/rechts neben dem Gleis
     for (const sx of [-1, 1]) {
-      addFr(M.settlement, 1.1, 7.3, roadW + 2.0, { x: sx * 5.2, y: 3.45, c: '#8f8d87' })
-      addFr(M.settlement, 2.2, 0.5, roadW + 2.2, { x: sx * 5.7, y: 7.25, c: '#a7a59d' })
+      addFr(1.1, 7.3, roadW + 2.0, { x: sx * 5.2, y: 3.45, c: '#8f8d87' })
+      addFr(2.2, 0.5, roadW + 2.2, { x: sx * 5.7, y: 7.25, c: '#a7a59d' })
     }
     // Rampen und Anschlussstraßen auf beiden Seiten
     for (const sx of [-1, 1]) {
-      const xStart = 9.2
       const steps = [[9.2, 7.86], [14, 7.5], [22, 6.2], [34, 4.0], [48, 2.0], [62, 0.75], [78, 0.32]]
       const pts = []
       for (const [x, yAbs] of steps) {
-        const d = sx * x
-        const gy = groundWorld(sM, d)
-        const y = x < 60 ? Math.max(yAbs + Math.max(0, gy) * 0.0, gy + 0.14) : gy + 0.12
-        pts.push({ x: d, y, gy })
+        const d = sx * x, gy = groundAt(d)
+        pts.push({ x: d, y: x < 60 ? Math.max(yAbs, gy + 0.14) : gy + 0.12, gy })
       }
       // letzte Punkte ans Gelände anschließen, danach Landstraße
-      pts.push({ x: sx * 100, y: groundWorld(sM, sx * 100) + 0.12, gy: 0 })
-      pts.push({ x: sx * 130, y: groundWorld(sM, sx * 130) + 0.12, gy: 0 })
-      pts.push({ x: sx * 165, y: groundWorld(sM, sx * 165) + 0.12, gy: 0 })
-      const toLocalW = (x, y, z) => { const v = new THREE.Vector3(x, y, z).applyMatrix4(fMat); return [v.x, v.y, v.z] }
+      for (const x of [100, 130, 165]) { const d = sx * x, gy = groundAt(d); pts.push({ x: d, y: gy + 0.12, gy }) }
       for (let i = 0; i < pts.length - 1; i++) {
         const A = pts[i], B = pts[i + 1]
-        if (A.x === B.x) continue
         const x0 = A.x, x1 = B.x
         const hwAsphalt = (roadW - 1.0) / 2, hwShoulder = roadW / 2 + 2.6
         const yA = A.y, yB = B.y
         // Fahrbahn
         const a = [x0, yA, -hwAsphalt], b = [x1, yB, -hwAsphalt], c = [x1, yB, hwAsphalt], d = [x0, yA, hwAsphalt]
         const flip = sx > 0
-        const asphalt = quad4(...(flip ? [b, a, d, c] : [a, b, c, d]).map(p => toLocalW(p[0], p[1] + 0.02, p[2])), '#3e4246')
+        const asphalt = quad4(...(flip ? [b, a, d, c] : [a, b, c, d]).map(q => localPt(q[0], q[1] + 0.02, q[2])), '#3e4246')
         solid.add(M.settlement, asphalt)
         // Bankette/Schultern zum Gelände
         for (const sz of [-1, 1]) {
           const inner = [x0, yA, sz * hwAsphalt], innerB = [x1, yB, sz * hwAsphalt]
           const outA = [x0, A.gy - 0.15, sz * hwShoulder], outB = [x1, B.gy - 0.15, sz * hwShoulder]
           const q = sx * sz > 0
-            ? quad4(toLocalW(...inner), toLocalW(...innerB), toLocalW(...outB), toLocalW(...outA), '#6f7f52')
-            : quad4(toLocalW(...innerB), toLocalW(...inner), toLocalW(...outA), toLocalW(...outB), '#6f7f52')
+            ? quad4(localPt(...inner), localPt(...innerB), localPt(...outB), localPt(...outA), '#6f7f52')
+            : quad4(localPt(...innerB), localPt(...inner), localPt(...outA), localPt(...outB), '#6f7f52')
           solid.add(M.settlement, q)
         }
       }
-      // Landstraße rechts/links der Rampe: Mittelstreifen andeuten
-      for (let i = 0; i < 2; i++) {
-        // Laternen an der Brücke
-        if (i === 0) {
-          const lx = sx * 9.0
-          addFr(M.settlement, 0.14, 4.6, 0.14, { x: lx, y: 10.1, z: roadW / 2 + 0.56, c: '#6d777c' })
-          addFr(M.settlement, 0.5, 0.1, 0.3, { x: lx - sx * 0.25, y: 12.35, z: roadW / 2 + 0.56, c: '#4a5459' })
-        }
-      }
+      // Laterne an der Brücke
+      addFr(0.14, 4.6, 0.14, { x: sx * 9.0, y: 10.1, z: roadW / 2 + 0.56, c: '#6d777c' })
+      addFr(0.5, 0.1, 0.3, { x: sx * 9.0 - sx * 0.25, y: 12.35, z: roadW / 2 + 0.56, c: '#4a5459' })
     }
   }
 }
@@ -248,7 +197,7 @@ export function buildAlpineBackdrop(plan, profile) {
   const hazeColor = profile?.sky?.horizon || '#dfe9ec'
   const group = new THREE.Group()
   group.name = 'alpine-backdrop'
-  // Drei Staffelstaffeln südlich von München: Voralpen, mittlere und hohe Alpen.
+  // Drei Bergstaffeln südlich von München: Voralpen, mittlere und hohe Alpen.
   // Die Maße sind auf den 1:10-Maßstab abgestimmt: Die Berge beginnen dicht hinter dem
   // Streckenende und steigen so steil an, dass sie vom Zug aus als Panorama wirken.
   const layers = [

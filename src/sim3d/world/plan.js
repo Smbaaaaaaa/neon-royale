@@ -2,17 +2,13 @@
 // und Wahrzeichen deterministisch entlang der echten Streckenachse an.
 // Reines JS (kein Three) – Grundlage für Weltabschnitte, HUD und Prüfskripte.
 import { LINES, STATIONS } from './geo.js'
-import { getAlignment, platformLengthFor } from './alignment.js'
+import { getAlignment, platformLengthFor, riverS } from './alignment.js'
 import { CHUNK } from '../config.js'
 import { clamp, hash, hashCode, mulberry32, smoothstep } from './noise.js'
 
 const PLAN_CACHE = new Map()
 
-export function riverS(r, d) {
-  return r.sR + d * Math.tan(r.angle)
-    + Math.sin(d * 0.0045 + r.phase) * r.meander
-    + Math.sin(d * 0.0016 + r.phase * 2.3) * r.meander * 1.9
-}
+export { riverS }
 export function lakeDist(l, s, d) {
   const x = (s - l.sL) / l.rx, y = (d - l.d) / l.rz
   return x * x + y * y
@@ -58,14 +54,10 @@ function buildPlan(lineId) {
   const rng = mulberry32(hashCode(lineId) + 1337)
 
   // ---------- Flüsse und Seen ----------
-  const rivers = (line.rivers || []).map((r, i) => {
-    const st = stations[align.idxOfWp.get(r.near)]
-    const sR = clamp((st ? st.sM : total * 0.5) + r.offset, align.leadIn + 120, total - 260)
-    return {
-      id: 'river-' + i, name: r.name, sR, width: r.width, angle: r.angle, depth: 4.4,
-      phase: rng() * 6.283, meander: 18 + rng() * 26,
-    }
-  })
+  // Lage, Mäander und Brückenbereich kommen aus der Streckenachse (alignment.js).
+  // Die Zufallsfolge wird wie zuvor fortgeführt, damit die Lage der Siedlungen stabil bleibt.
+  const rivers = align.rivers
+  for (let i = 0; i < rivers.length; i++) { rng(); rng() }
   const lakes = (line.lakes || []).map((l, i) => {
     const st = stations[align.idxOfWp.get(l.near)]
     return {
@@ -116,16 +108,20 @@ function buildPlan(lineId) {
       // Stadtgebiete liegen zwischen Bahnhofsvorplatz (34 m) und dem Rand des
       // bebauten Geländestreifens (440 m). Die Ausdehnung entlang der Strecke ist größer
       // als die quer dazu – so entstehen lange, glaubwürdige Stadtbänder beidseits der Gleise.
+      // Klappt eine Seite nicht (Fluss, Überlappung mit Nachbarort), wird sie kleiner versucht.
+      const pushCity = (side, sC, Rs, Rd, density, sd) => {
+        for (const k of [1, 0.8, 0.62]) {
+          const rS = Rs * k, rD = Math.min(205, Rd * k)
+          if (pushSettlement({ kind: 'city', sC, dC: side * (34 + rD), Rs: rS, Rd: rD, density, seed: sd, stationId: st.id, side, rank: st.rank })) return true
+        }
+        return false
+      }
       const Rs1 = Math.min(560, R * 1.28), Rd1 = Math.min(205, R * 0.62)
-      const sC = st.sM + pl * 0.44
-      pushSettlement({ kind: 'city', sC, dC: 34 + Rd1, Rs: Rs1, Rd: Rd1, density: 1, seed, stationId: st.id, side: 1, rank: st.rank })
+      pushCity(1, st.sM + pl * 0.44, Rs1, Rd1, 1, seed)
       const Rs2 = Math.min(460, R * 1.02), Rd2 = Math.min(180, R * 0.5)
-      pushSettlement({ kind: 'city', sC: st.sM + pl * 0.4, dC: -(34 + Rd2), Rs: Rs2, Rd: Rd2, density: 0.88, seed: seed + 7, stationId: st.id, side: -1, rank: st.rank })
+      pushCity(-1, st.sM + pl * 0.4, Rs2, Rd2, 0.88, seed + 7)
     }
   }
-  const cities = settlements.slice()
-  const nearCity = (s, margin) => cities.some(c => s > c.s0 - margin && s < c.s1 + margin)
-
   // Dörfer, Weiler und Bauernhöfe zwischen den Bahnhöfen
   {
     let s = align.leadIn + 520
@@ -165,7 +161,7 @@ function buildPlan(lineId) {
     let s = stations[0].sM + platformLengthFor(stations[0]) + 260
     while (s < total - 420) {
       const ok = !inStationZone(s, 110)
-        && rivers.every(r => Math.abs(s - r.sR) > r.width + 150)
+        && rivers.every(r => s < r.bridgeS0 - 36 || s > r.bridgeS1 + 36)
         && lakes.every(l => lakeDist(l, s, 0) > 3 || Math.abs(s - l.sL) > l.rx + 120)
       if (ok) overpasses.push({ sM: s, angle: (rng() - 0.5) * 0.16, width: 7.4 })
       s += 1500 + rng() * 1200
@@ -206,12 +202,7 @@ function buildPlan(lineId) {
     const data = {
       stations: stationsHere,
       settlements: settlements.filter(o => o.s1 > a && o.s0 < b),
-      rivers: rivers.filter(r => {
-        const half = r.width / 2 + 60
-        return Math.abs(riverS(r, 0) - (a + b) / 2) < half + CHUNK + Math.abs(Math.tan(r.angle)) * 100 && Math.abs(r.sR - (a + b) / 2) < 1200
-      }),
-      lakes: lakes.filter(l => Math.abs(l.sL - (a + b) / 2) < l.rx + CHUNK + 40),
-      bridgeRivers: rivers.filter(r => b > r.sR - r.width / 2 / Math.cos(r.angle) - 26 && a < r.sR + r.width / 2 / Math.cos(r.angle) + 26),
+      bridgeRivers: rivers.filter(r => b > r.bridgeS0 - 2 && a < r.bridgeS1 + 2),
       overpasses: overpasses.filter(o => o.sM > a - 14 && o.sM < b + 14),
       landmarks: landmarks.filter(l => l.sM > a - 70 && l.sM < b + 70),
       turbines: turbines.filter(t => t.sM >= a && t.sM < b),
@@ -222,7 +213,7 @@ function buildPlan(lineId) {
 
   return {
     lineId, line, align, total, chunk: CHUNK,
-    stations, stationZones, settlements, cities, rivers, lakes, landmarks, overpasses, turbines,
+    stations, stationZones, settlements, rivers, lakes, landmarks, overpasses, turbines,
     chunkData, inStationZone,
     profileAt: align.profileAt,
     poseAt: align.poseAt,

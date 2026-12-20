@@ -118,7 +118,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
         G(M.tactile, boxGeo(0.42, 0.018, sc.len, { x: xEdge + side * 1.02, y: P.y + 0.012, z: sc.z }))
         void xOuter
       }
-      if (platEnd >= st.sM + pl - 0.01 + st.sM * 0 - st.sM && inChunk(platEnd - 0.4, 1.5)) {
+      if (platEnd >= st.sM + pl - 0.01 && inChunk(platEnd - 0.4, 1.5)) {
         S(M.concreteDark, boxGeo(width, 1.0, 0.4, { x: cx, y: 0.05, z: Z(platEnd) + 0.2 }))
         S(M.concreteDark, boxGeo(width, 1.0, 0.4, { x: -cx, y: 0.05, z: Z(platEnd) + 0.2 }))
       }

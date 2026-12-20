@@ -3,12 +3,19 @@
 import { CHUNK } from '../config.js'
 import { STATIONS, LINES, projectGeo, SCALE } from './geo.js'
 import { REGIONS, blendRegion } from './regions.js'
-import { clamp, lerp, smoothstep, hash } from './noise.js'
+import { clamp, lerp, smoothstep, hash, mulberry32, hashCode } from './noise.js'
 
 const LEAD_IN = 340
 const LEAD_OUT = 300
 const CURVE_LIMIT = 1 / 650 // kleinster Kurvenradius im Spiel (Meter)
 const BLEND_M = 620 // Übergangsbereich zwischen zwei Landschaftsregionen
+
+/** Flussmitte (Bogenlänge) beim Querabstand d – dieselbe Formel nutzt der Streckenplan. */
+export function riverS(r, d) {
+  return r.sR + d * Math.tan(r.angle)
+    + Math.sin(d * 0.0045 + r.phase) * r.meander
+    + Math.sin(d * 0.0016 + r.phase * 2.3) * r.meander * 1.9
+}
 
 const arcPoint = (kappa, u, d = 0) => {
   const h = kappa * u
@@ -146,11 +153,33 @@ export function buildAlignment(line) {
     idxOfWp.set(id, stations.length)
     stations.push({ ...STATIONS[id], sM: sGeo })
   }
-  // Bahnhofsbereiche gerade halten
+  // Flussquerungen: Lage, Mäander und Brückenbereich. Die Brücke deckt den Fluss über die
+  // ganze Brückentafelbreite (±10 m) plus Uferabstand ab; der Streckenplan übernimmt die Werte.
+  const rivers = []
+  {
+    const rng = mulberry32(hashCode(line.id) + 1337)
+    for (const r of line.rivers || []) {
+      const idx = idxOfWp.get(r.near)
+      const st = idx != null ? stations[idx] : null
+      const sR = clamp((st ? st.sM : totalLen * 0.5) + r.offset, stations[0].sM + 120, totalLen - 260)
+      const rv = { id: 'river-' + rivers.length, name: r.name, sR, width: r.width, angle: r.angle, depth: 4.4, phase: rng() * 6.283, meander: 18 + rng() * 26 }
+      const half = r.width / 2, cosA = Math.cos(r.angle)
+      let bMin = Infinity, bMax = -Infinity
+      for (let dd = -10; dd <= 10; dd += 2.5) {
+        const sc = riverS(rv, dd)
+        bMin = Math.min(bMin, sc - half / cosA); bMax = Math.max(bMax, sc + half / cosA)
+      }
+      rv.bridgeS0 = bMin - 16; rv.bridgeS1 = bMax + 16
+      rivers.push(rv)
+    }
+  }
+
+  // Bahnhofsbereiche und Brücken gerade halten
   const straightRanges = stations.map(st => {
     const len = platformLengthFor(st)
     return [st.sM - 26, st.sM + len + 34]
   })
+  for (const r of rivers) straightRanges.push([r.bridgeS0 - 12, r.bridgeS1 + 12])
   for (let i = 0; i < nChunks; i++) {
     const a = i * CHUNK, b = a + CHUNK
     for (const [r0, r1] of straightRanges) {
@@ -272,7 +301,7 @@ export function buildAlignment(line) {
   }
 
   return {
-    line, totalLen, nChunks, chunkPoses, stations, zones, idxOfWp,
+    line, totalLen, nChunks, chunkPoses, stations, zones, rivers, idxOfWp,
     poseAt, profileAt, gradientAtM, grades, gradeStep,
     firstStationS, lastStationS, lengthKm, leadIn: stations[0].sM, leadOut: totalLen - lastStationS,
     endPose, scale: SCALE, chunk: CHUNK,

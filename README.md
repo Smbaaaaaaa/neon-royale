@@ -7,7 +7,8 @@ Der Zugsimulator unter `/` nutzt eine Three.js-Engine (`src/sim3d/`) mit 3D-Zugm
 Führerstand, drei Kameras und gestreamter Landschaft. Der bisherige 2D-Renderer bleibt als Fallback.
 Die Welt entsteht aus echten Bahnhofskoordinaten (Maßstab 1:10, `src/sim3d/world/`):
 drei verbundene Strecken (Hamburg–München 78 km, Berlin–Köln 56 km, Frankfurt–München 37 km
-im Spiel), 58 Bahnhöfe, neun Landschaftsregionen, Flüsse, Seen, Brücken, Städte und Dörfer.
+im Spiel), 58 Bahnhöfe, neun Landschaftsprofile (acht als Regionen genutzt), Flüsse, Seen,
+Brücken, Straßenüberführungen, Städte und Dörfer.
 Weltabschnitte von 64 m Länge werden rund um den Zug geladen und wieder entladen.
 Die Fahrphysik liegt als eigenes Modul in `src/simulator/physics.js` (Masse, Zugkraft, Trägheit,
 Steigungen aus den Bahnhofshöhen, Bremswege) und läuft mit `timeScale: 1`.

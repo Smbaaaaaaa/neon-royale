@@ -31,12 +31,12 @@ Die bisherige Welt war aus drei Gründen klein und eintönig:
 | Datei | Aufgabe |
 | --- | --- |
 | `src/sim3d/world/geo.js` | 58 Bahnhöfe mit echten Koordinaten, Höhe, Rang, Bahnsteig, Kartenposition und Wahrzeichen; 3 Strecken mit Zwischenpunkten, Landschaftszonen, Flüssen und Seen |
-| `src/sim3d/world/regions.js` | 9 Landschaftsregionen (Norddeutsche Tiefebene, Lüneburger Heide, Weserbergland, Mittelgebirge, Franken, Rheinland, Ruhrgebiet, Alpenvorland, Alpen) mit Gelände-, Wald-, Siedlungs- und Himmelsparametern; weiche Überblendung |
-| `src/sim3d/world/alignment.js` | Streckenachse: Catmull-Rom-Verlauf, 4-m-Abtastung, Krümmung ≤ 1/650, gerade Bahnhofsbereiche, Abschnittslagen durch Integration, Landschaftsprofil, Neigungsprofil |
+| `src/sim3d/world/regions.js` | 9 Landschaftsprofile (Norddeutsche Tiefebene, Lüneburger Heide, Weserbergland, Mittelgebirge, Franken, Rheinland, Ruhrgebiet, Alpenvorland, Alpen) mit Gelände-, Wald-, Siedlungs- und Himmelsparametern; weiche Überblendung. Acht Profile werden als Zonen entlang der Strecken genutzt, `alpen` ist für künftige Alpenstrecken vorbereitet |
+| `src/sim3d/world/alignment.js` | Streckenachse: Catmull-Rom-Verlauf, 4-m-Abtastung, Krümmung ≤ 1/650, gerade Bahnhofs- und Brückenbereiche, Flussquerungen mit Brückenspannweite, Abschnittslagen durch Integration, Landschaftsprofil, Neigungsprofil |
 | `src/sim3d/world/plan.js` | Streckenplan: Stadt-/Dorf-/Weiler-/Hof-Siedlungen, Flüsse, Seen, Brücken, Überführungen, Windräder, Wahrzeichen; Abschnittszuordnung |
 | `src/sim3d/world/surface.js` | Geländehöhe, Landbedeckung (Felder, Wald, Heide, Fels/Schnee), Waldfunktion, Bergfarben |
 | `src/sim3d/world/buildings.js` | Prozedurale Gebäude: Wohnhäuser, Reihenhäuser, Blöcke, Türme, Kirchen, Hallen, Schulen, Läden, Höfe, Wahrzeichen (TV-Turm, Dom, Frauenkirche, Skyline, Burg) |
-| `src/sim3d/world/structures.js` | Weltfeste Wasserflächen (Flüsse, Seen), Eisenbahnbrücken mit Brückentafel, Trägern, Pfeilern und Geländern, Straßenüberführungen mit Rampen, Alpenpanorama |
+| `src/sim3d/world/structures.js` | Weltfeste Wasserflächen (Flüsse, Seen), Eisenbahnbrücken mit Brückentafel, Längsträgern, Geländern, Pfeilern und Widerlagern, Straßenüberführungen mit Deck, Brüstungen, Widerlagern, Rampen und Laternen, Alpenpanorama. Alle Teile werden in Abschnittskoordinaten gebaut (x = quer, z = Längsrichtung, y = Höhe); die Abschnittsgruppe setzt der Streamer an die Abschnittslage |
 | `src/sim3d/world/noise.js` | Deterministische Zufalls- und Farbhelfer |
 | `src/sim3d/station.js` | Bahnhofsbaukasten: Bogenhalle (`metro`), Flachdach-Bahnsteig (`hbf`/`bhf`), Haltepunkt (`halt`); Bahnsteige, Überdachung, Bänke, Anzeigetafeln, Uhr, Beleuchtung, Empfangsgebäude, Schilder mit eigenem Namen |
 | `src/sim3d/chunks.js` | Ein Weltabschnitt: Geländebänder bis ±870 m, Gleis, kurvenfolgende Oberleitung, Vegetation mit Waldmaske, Felder, Schilder, Signale, Windräder, Bahnhöfe, Gebäude, Bauwerke |
@@ -91,8 +91,10 @@ Halle und Gebäude auch bei Kopfbahnhöfen vollständig auf der Trasse liegen.
 
 ### Fahrten
 
-- `timeScale` ist 1: Eine Fahrt dauert jetzt real etwa so lange wie im Spiel angegeben
-  (ICE 4 auf Hamburg–München rund 1,5 Stunden Fahrzeit inklusive Anhalten).
+- `timeScale` ist 1: Eine Fahrt läuft in Echtzeit. Für Hamburg–München (78 km im Spiel) sind
+  das bei Linienhöchsttempo etwa 19 Minuten, mit Beschleunigen und Bremsen rund 25–30 Minuten.
+  **Zwischenhalte mit Haltezeit und Ausstieg sind noch nicht umgesetzt** – der Fahrplan
+  fährt bis zum Zielbahnhof durch; die Zwischenhalte stehen im HUD und in der Auswahl.
 - Jede Strecke endet am Zielbahnhof; eine künstliche Runde gibt es nicht mehr. Das gilt
   auch für „Freie Fahrt“: Sie fährt ohne Zwischenhalte bis ans Streckenende.
 - Der ICE Spezial behält seinen Rekordmodus (gedeckelte Visuellfahrt bis kurz vor dem
@@ -104,7 +106,7 @@ Halle und Gebäude auch bei Kopfbahnhöfen vollständig auf der Trasse liegen.
 | Meilenstein | Stand |
 | --- | --- |
 | M1 – Zusammenhängende, größere Testregion mit langer Bahnstrecke | **umgesetzt**: 78 km lange Achse Hamburg–München mit 26 Halten, durchgehendem Gelände und Streaming |
-| M2 – Mehrere Landschaften und vollständige Bahnhöfe | **umgesetzt**: 9 Regionen, 4 Bahnhofstypen, jeder Bahnhof mit Ausstattung und eigenem Namen |
+| M2 – Mehrere Landschaften und vollständige Bahnhöfe | **umgesetzt**: 8 genutzte Landschaftsregionen (9 Profile), 4 Bahnhofstypen, jeder Bahnhof mit Ausstattung und eigenem Namen |
 | M3 – Mehrere verbundene Städte und Strecken | **umgesetzt (Grundlage)**: 3 Strecken, 58 Bahnhöfe, Verknüpfung in Hannover und München; Wechsel über die Auswahl, noch kein Umstieg während der Fahrt |
 | M4 – Größere geografische Regionen | **teilweise**: Nord-, Mittel- und Süddeutschland inklusive Rhein/Ruhr und Alpenvorland; übrige Länder fehlen |
 | M5 – Süddeutschland mit Alpenlandschaft und Höhenunterschieden | **teilweise**: Alpenvorland, Seen, Alpenpanorama und starke Neigungen der Fahrphysik; Tunnel fehlen, die sichtbare Trasse bleibt eben |
@@ -174,8 +176,12 @@ eigenen Skript- oder Stildateien nach. Neu bauen mit `npm run build:single` oder
   (1:10 im Bereich 1:8 bis 1:12,5), Auslauf für Zielbahnhöfe, Krümmung ≤ 1/650,
   lückenlose Abschnittslagen, Neigung ≤ ±24 ‰, vollständiges Landschaftsprofil alle 50 m,
   Stadtgebiete je Bahnhof, Siedlungsgrenzen, Flüsse, Seen (ohne Überlappung), Überführungen,
-  Wahrzeichen, Windräder, Abschnittsdaten und die Verknüpfung der Strecken.
-- `npm run build` (Vite 5.4.21): erfolgreich, Exit-Code 0; Einzeldatei 991 kB.
+  Wahrzeichen, Windräder, Abschnittsdaten und die Verknüpfung der Strecken. Für jede Brücke
+  wird geprüft, dass die Spannweite den Fluss über die ganze Brückentafelbreite abdeckt, dass
+  alle Abschnitte der Brücke gerade sind und die Brücke in jedem dieser Abschnitte gebaut
+  wird; Überführungen dürfen nicht in Bahnhofs- oder Brückenbereichen liegen. Göppingen hat
+  (durch den Fluss Fils) nur ein Stadtgebiet; das Skript listet das aus.
+- `npm run build` (Vite 5.4.21): erfolgreich, Exit-Code 0; Einzeldatei 990 kB.
   Hinweis: Das Haupt-Bundle ist wegen Three.js größer als 500 kB (Warnung, kein Fehler).
 
 ### Browser (Cloud-Chromium, WebGL 2, Software-Renderer, Dev-Server)
@@ -195,8 +201,11 @@ Geprüft mit Screenshots (`qa/3d-*.png`, nicht im Repository) und Debug-Hooks:
 - **Alpen:** Im Führerstand bei Dachau und vor München-Pasing erscheinen die gestaffelten
   Bergketten mit grünen Hängen, Fels und Schnee; bei München-Pasing liegen sie hinter der
   Strecke.
-- **Wasser und Brücken:** Ammersee als große Wasserfläche mit Feldern und Alpen dahinter;
-  Donau bei Ulm mit Brücke und Ufern (Seitenansicht in der Prüfung).
+- **Wasser und Brücken:** Ammersee als große Wasserfläche mit Feldern und Alpen dahinter
+  (Prüfansicht). Brücken und Überführungen wurden nach der Fehlerkorrektur (siehe unten) in
+  einer freien Prüfansicht kontrolliert: Elbe-Brücke mit Brückentafel, Trägerband und
+  Widerlager über der Wasserfläche; Straßenüberführung bei km 20,6 (Hamburg–München) mit
+  Deck, Brüstung, Widerlager, Rampe und Anschluss an die Landstraße.
 - **HUD:** Regionsname im Fahrplan, keine Überdeckung der Neigungs-/Bremswegzeile mehr.
 - **Ankunft:** Ziel München → Ankunftsbildschirm „Angekommen in München“ mit Statistik.
 - **Einzeldatei:** `/db-simulator-3d.html` lädt mit Engine `3d`, Auswahl, Fahrt und Region
@@ -205,6 +214,14 @@ Geprüft mit Screenshots (`qa/3d-*.png`, nicht im Repository) und Debug-Hooks:
   abgelehnte Stadtgebiete an großen Bahnhöfen, falsche x-Lage und zu blasse Alpenkulisse,
   Sichtweite der Kamera, Bodenfläche über dem Wasserspiegel, überlappende Seen, HUD-
   Überdeckung, gerundete km-Anzeige.
+- **Nach der ersten Prüfung (Audit) behoben:** Brücken und Überführungen wurden doppelt
+  transformiert (Weltmatrix in der Geometrie plus Abschnittsgruppe) und lagen dadurch bis zu
+  46 km neben der Strecke; 16 von 21 Brücken lagen in Kurven. Jetzt bauen beide Funktionen in
+  Abschnittskoordinaten, Brückenbereiche werden in der Streckenachse gerade gehalten, die
+  Spannweite wird aus der tatsächlichen Flussmitte über die Brückentafelbreite berechnet.
+  Außerdem: größerer, geländeabgetasteter Sockel unter Wahrzeichen (84 × 84 m statt 34 × 34 m),
+  Endkappe an Haltepunkten, zweite Stadtgebiete mit kleinerer Ausweichgröße, Prüfskript um
+  Brücken- und Überführungsprüfungen erweitert.
 
 ### Nicht oder nur eingeschränkt geprüft
 
@@ -214,6 +231,8 @@ Geprüft mit Screenshots (`qa/3d-*.png`, nicht im Repository) und Debug-Hooks:
 - **Bildrate:** Der Cloud-Browser rendert ohne GPU; auf echter Hardware nicht gemessen.
 - **Ton, Mobil-Layout der neuen HUD-Zeile, 2D-Fallback, `file://`-Aufruf der Einzeldatei:**
   in dieser Sitzung nicht geprüft.
+- **Brücken und Überführungen:** in der Prüfansicht kontrolliert (Elbe-Brücke, Überführung bei
+  km 20,6), nicht bei voller Fahrt über alle 21 Brücken und 64 Überführungen.
 - **Tunnel:** nicht vorhanden.
 
 ## 9. Nächste Schritte

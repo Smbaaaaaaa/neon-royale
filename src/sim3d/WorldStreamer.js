@@ -23,8 +23,6 @@ export class WorldStreamer {
     this.seed = 1
     this.themeName = 'nord'
     this.initialized = false
-    this.resetCalls = 0
-    this.geometryCount = 0
   }
 
   reset(route, themeName, theme) {
@@ -40,7 +38,6 @@ export class WorldStreamer {
     const backdrop = buildAlpineBackdrop(this.plan, this.plan.profileAt(this.align.lastStationS))
     if (backdrop) this.staticGroup.add(backdrop)
     this.scene.add(this.staticGroup)
-    this.resetCalls++
     this.initialized = true
   }
 
@@ -58,7 +55,6 @@ export class WorldStreamer {
     group.rotation.y = -pose.h
     this.scene.add(group)
     this.chunks.set(idx, { index: idx, start, kappa: pose.kappa, pose, group, rotors: group.userData.rotors || [] })
-    this.geometryCount++
   }
 
   update(visualS, time, dt) {

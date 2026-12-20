@@ -332,12 +332,18 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
   for (const lm of lmList) {
     if (lm.sM < sA - 80 || lm.sM > sB + 80) continue
     const rr = mulberry32((lm.seed * 977 + 13) | 0)
-    const gy = Math.max(groundAt(lm.sM, lm.d), groundAt(lm.sM, lm.d + 20), groundAt(lm.sM, lm.d - 20))
+    // Gelände unter dem gesamten Bauwerk (bis 80 × 80 m) abtasten, damit der Sockel
+    // auch am Hang überall trägt und die Ränder nicht schweben.
+    let gyMin = Infinity, gyMax = -Infinity
+    for (const ds of [-36, -18, 0, 18, 36]) for (const dd of [-36, -18, 0, 18, 36]) {
+      const g = groundAt(lm.sM + ds, lm.d + dd)
+      gyMin = Math.min(gyMin, g); gyMax = Math.max(gyMax, g)
+    }
     const p = arcPoint(kappa, lm.sM - cs, lm.d)
-    const m = new THREE.Matrix4().makeRotationY(-p.h).setPosition(p.x, gy, p.z)
+    const m = new THREE.Matrix4().makeRotationY(-p.h).setPosition(p.x, gyMax, p.z)
     const tmpBag = { add: (mat, g) => { g.applyMatrix4(m); solid.add(mat, g) } }
     addLandmark(tmpBag, M, new THREE.Matrix4(), rr, lm)
-    addFoundation(solid, M, m, 34, 34, gy - 3, gy + 0.3)
+    addFoundation(solid, M, m, 84, 84, gyMin - 3, gyMax + 0.3)
   }
 
   for (const o of data.settlements) {
@@ -384,13 +390,8 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
           addChurch(solid, M, m, rr, { wall: S.walls[Math.floor(h3 * S.walls.length)], roof: S.roofs[Math.floor(h4 * S.roofs.length)], style: styleProf, towerH: o.kind === 'village' ? 21 + h5 * 7 : 16 + h5 * 5 })
           continue
         }
-        if (h0 > dens) {
-          // In Städten: Kirche an festem Platz, wenn kein Wahrzeichen vorhanden
-          if (o.kind === 'city' && !o.stationId && false) { /* Platzhalter */ }
-          continue
-        }
+        if (h0 > dens) continue
         if (isVillage && i === 0 && j === 0) continue
-        const centerDist = Math.sqrt(e * e + 0.0001)
         const p = arcPoint(kappa, sCell - cs, dCell)
         const g1 = groundAt(sCell, dCell)
         const gN = groundAt(sCell, dCell + 8 * (o.side || 1)), gS = groundAt(sCell, dCell - 8 * (o.side || 1))
