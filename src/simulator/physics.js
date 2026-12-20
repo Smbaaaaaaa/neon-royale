@@ -56,8 +56,20 @@ export function effectiveMassKg(train) {
   return spec.massKg * (1 + spec.rotatingMassFactor)
 }
 
-/** Deterministisches Neigungsprofil in Promille (positiv = bergauf). */
+/**
+ * Neigungsprofil in Promille (positiv = bergauf).
+ * Mit echten Streckendaten kommt das Profil aus den Bahnhofshöhen der Geo-Strecke
+ * (route.gradientProfile, siehe src/sim3d/world/alignment.js). Ohne Profil gilt die
+ * bisherige deterministische Ersatzfunktion nach Landschaftsthema.
+ */
 export function gradientAt(distanceM, route) {
+  const gp = route?.gradientProfile
+  if (gp && gp.grades && gp.grades.length > 1) {
+    const last = gp.grades.length - 1
+    const km = Math.max(0, Math.min(last * gp.stepKm, Math.max(0, distanceM) / 1000))
+    const f = km / gp.stepKm, i = Math.floor(f), t = f - i
+    return gp.grades[i] * (1 - t) + gp.grades[Math.min(last, i + 1)] * t
+  }
   const theme = route?.theme || 'nord'
   const amp = theme === 'alpen' ? 22 : theme === 'west' ? 14 : 9
   const seed = route?.seed ?? 1

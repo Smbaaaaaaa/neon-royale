@@ -1,100 +1,96 @@
 import * as THREE from 'three'
-import { CHUNK, START_CHUNK, VIEW_AHEAD, VIEW_BEHIND } from './config.js'
-import { arcPoint, localToWorld, clamp } from './geometry.js'
+import { CHUNK, VIEW_AHEAD, VIEW_BEHIND } from './config.js'
+import { clamp } from './geometry.js'
+import { getRoutePlan } from './world/plan.js'
 import { buildChunk } from './chunks.js'
 import { createStationKit } from './station.js'
+import { buildStaticWater, buildAlpineBackdrop } from './world/structures.js'
 
 /**
- * Lädt Weltabschnitte rund um den Zug nach und entlädt sie hinter ihm.
- * Die Chunks werden sequenziell entlang einer aus sanften Bögen zusammengesetzten Trasse
- * angeordnet, damit Kurven, Oberleitung und Landschaft ohne sichtbare Sprünge anschließen.
+ * Lädt Weltabschnitte entlang der echten Streckenachse nach und entlädt sie wieder.
+ * Die Abschnittslagen sind für die gesamte Strecke vorberechnet – dadurch funktionieren
+ * auch große Sprünge (z. B. Teleport, freie Fahrt, ICE Spezial) ohne Lücken.
  */
 export class WorldStreamer {
   constructor(scene, materials) {
     this.scene = scene
     this.M = materials
     this.chunks = new Map()
-    this.route = null
-    this.theme = null
-    this.themeName = 'nord'
+    this.plan = null
+    this.align = null
     this.kit = null
+    this.staticGroup = null
     this.seed = 1
-    this.nextIndex = START_CHUNK
-    this.cursorPose = { x: 0, z: 0, h: 0 }
+    this.themeName = 'nord'
+    this.initialized = false
     this.resetCalls = 0
     this.geometryCount = 0
   }
 
-  curvatureFor(idx) {
-    // Bahnhofsbereich und Zulauf gerade halten
-    if (idx < 3) return 0
-    const s = this.seed
-    const v = Math.sin(idx * 0.53 + s * 2.3) * 0.62 + Math.sin(idx * 0.21 + s * 1.7) * 0.38
-    const dead = 0.28
-    if (Math.abs(v) < dead) return 0
-    const mag = (Math.abs(v) - dead) / (1 - dead)
-    return Math.sign(v) * mag * 0.00064 * (this.theme?.curve || 1)
-  }
-
   reset(route, themeName, theme) {
     this.disposeChunks()
+    if (this.staticGroup) { this.scene.remove(this.staticGroup); this._disposeGroup(this.staticGroup); this.staticGroup = null }
     if (this.kit) { this.kit.dispose(); this.kit = null }
-    this.route = route
+    this.plan = getRoutePlan(route.id)
+    this.align = this.plan.align
     this.themeName = themeName
-    this.theme = theme
-    this.seed = route.seed || 1
+    this.seed = route.seed ?? this.plan.line.seed ?? 1
     this.kit = createStationKit(route, this.M)
-    this.nextIndex = START_CHUNK
-    this.cursorPose = { x: 0, z: 0, h: 0 }
+    this.staticGroup = buildStaticWater(this.plan, this.M)
+    const backdrop = buildAlpineBackdrop(this.plan, this.plan.profileAt(this.align.lastStationS))
+    if (backdrop) this.staticGroup.add(backdrop)
+    this.scene.add(this.staticGroup)
     this.resetCalls++
     this.initialized = true
   }
 
-  _addNextChunk() {
-    const idx = this.nextIndex
-    const pose = { ...this.cursorPose }
-    const kappa = this.curvatureFor(idx)
+  _addChunk(idx) {
+    const align = this.align
+    const pose = align.chunkPoses[idx]
+    if (!pose) return
     const start = idx * CHUNK
-    const chunk = { index: idx, start, kappa, pose }
+    const chunk = { index: idx, start, chunk: CHUNK, kappa: pose.kappa, pose }
     const group = buildChunk(chunk, {
-      theme: this.theme, themeName: this.themeName, seed: this.seed,
-      M: this.M, kit: this.kit, route: this.route,
+      plan: this.plan, align, M: this.M, kit: this.kit,
+      line: this.plan.line, themeName: this.themeName, seed: this.seed,
     })
     group.position.set(pose.x, 0, pose.z)
     group.rotation.y = -pose.h
     this.scene.add(group)
-    // Endpose für den nächsten Abschnitt
-    const end = arcPoint(kappa, CHUNK, 0)
-    const w = localToWorld(pose, end.x, end.z)
-    this.cursorPose = { x: w.x, z: w.z, h: pose.h + end.h }
-    this.chunks.set(idx, {
-      index: idx, start, kappa, pose, group,
-      rotors: group.userData.rotors || [],
-    })
-    this.nextIndex = idx + 1
+    this.chunks.set(idx, { index: idx, start, kappa: pose.kappa, pose, group, rotors: group.userData.rotors || [] })
     this.geometryCount++
   }
 
   update(visualS, time, dt) {
-    if (!this.initialized) return
-    const cur = Math.floor(Math.max(0, visualS) / CHUNK)
-    const minIdx = cur - VIEW_BEHIND
-    const maxIdx = cur + VIEW_AHEAD
-    // Entladen
+    if (!this.initialized || !this.align) return
+    const n = this.align.nChunks
+    const cur = clamp(Math.floor(Math.max(0, visualS) / CHUNK), 0, n - 1)
+    const minIdx = Math.max(0, cur - VIEW_BEHIND)
+    const maxIdx = Math.min(n - 1, cur + VIEW_AHEAD)
+    // Entladen (auch vorausliegende Abschnitte nach einem Sprung)
     for (const [idx, ch] of this.chunks) {
-      if (idx < minIdx) {
+      if (idx < minIdx || idx > maxIdx) {
         this.scene.remove(ch.group)
         this._disposeGroup(ch.group)
         this.chunks.delete(idx)
       }
     }
-    // Nachladen (begrenzt pro Frame, damit ein Sprung nicht blockiert)
+    // Nachladen – zuerst der aktuelle Abschnitt, dann abwechselnd vor und zurück
+    if (!this.chunks.has(cur)) this._addChunk(cur)
     let guard = 0
-    while (this.nextIndex <= maxIdx && guard < 40) { this._addNextChunk(); guard++ }
+    for (let step = 1; step <= Math.max(VIEW_AHEAD, VIEW_BEHIND) + 2 && guard < 48; step++) {
+      for (const idx of [cur + step, cur - step]) {
+        if (idx < minIdx || idx > maxIdx || this.chunks.has(idx)) continue
+        this._addChunk(idx); guard++
+        if (guard >= 48) break
+      }
+    }
     // Windräder drehen
     const step = Math.min(0.05, dt) * 0.9
-    for (const ch of this.chunks.values()) {
-      for (const r of ch.rotors) r.rotor.rotation.x += r.speed * step
+    if (step > 0) {
+      for (const ch of this.chunks.values()) {
+        for (const r of ch.rotors) r.rotor.rotation.x += r.speed * step
+      }
     }
   }
 
@@ -116,16 +112,10 @@ export class WorldStreamer {
     this.chunks.clear()
   }
 
-  /** Weltposition und Fahrtrichtung an der Bogenlänge S (Meter ab Start). */
+  /** Weltposition und Fahrtrichtung an der Bogenlänge S (Meter ab Streckenanfang). */
   poseAt(S) {
-    const s = S
-    const idx = Math.floor(s / CHUNK)
-    const ch = this.chunks.get(idx)
-    if (!ch) return { x: 0, z: -s, h: 0 }
-    const u = s - idx * CHUNK
-    const l = arcPoint(ch.kappa, u, 0)
-    const w = localToWorld(ch.pose, l.x, l.z)
-    return { x: w.x, z: w.z, h: ch.pose.h + l.h }
+    if (!this.align) return { x: 0, z: -S, h: 0 }
+    return this.align.poseAt(S)
   }
 
   forwardAt(S) {
@@ -133,8 +123,14 @@ export class WorldStreamer {
     return new THREE.Vector3(Math.sin(h), 0, -Math.cos(h))
   }
 
+  /** Aktuelle Landschaft an der Bogenlänge S. */
+  profileAt(S) {
+    return this.plan ? this.plan.profileAt(S) : null
+  }
+
   dispose() {
     this.disposeChunks()
+    if (this.staticGroup) { this.scene.remove(this.staticGroup); this._disposeGroup(this.staticGroup); this.staticGroup = null }
     if (this.kit) { this.kit.dispose(); this.kit = null }
     this.initialized = false
   }

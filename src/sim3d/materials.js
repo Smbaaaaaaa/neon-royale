@@ -20,6 +20,7 @@ export function createSharedMaterials(renderer) {
   const M = {
     textures: { texGround, texBallast, texConcrete, texTactile, texStone, texStoneWarm },
     terrain: new THREE.MeshStandardMaterial({ vertexColors: true, map: texGround, roughness: 1, metalness: 0 }),
+    water: new THREE.MeshStandardMaterial({ color: '#3f6f86', roughness: 0.14, metalness: 0.25, envMapIntensity: 1.35, side: THREE.DoubleSide }),
     ballast: new THREE.MeshStandardMaterial({ map: texBallast, color: '#c9c5bc', roughness: 0.96, metalness: 0.02 }),
     rail: new THREE.MeshStandardMaterial({ color: '#c4cbd1', roughness: 0.2, metalness: 0.96, envMapIntensity: 1.25 }),
     railRust: new THREE.MeshStandardMaterial({ color: '#6f5a4b', roughness: 0.8, metalness: 0.35 }),
@@ -51,7 +52,7 @@ export function createSharedMaterials(renderer) {
     foliage: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0 }),
     settlement: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02, side: THREE.DoubleSide }),
     whitePlate: new THREE.MeshBasicMaterial({ color: '#f2f1eb', side: THREE.DoubleSide }),
-    settlementWindows: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.6, envMapIntensity: 1.15 }),
+    settlementWindows: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.6, envMapIntensity: 1.15, side: THREE.DoubleSide }),
     turbine: new THREE.MeshStandardMaterial({ color: '#eef1f1', roughness: 0.48, metalness: 0.12 }),
     turbineBase: new THREE.MeshStandardMaterial({ color: '#b9bcb9', roughness: 0.82 }),
     overpass: new THREE.MeshStandardMaterial({ map: texConcrete, color: '#b1b2ad', roughness: 0.9 }),

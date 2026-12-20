@@ -1,68 +1,66 @@
+// Bahnhöfe: großer Hauptbahnhof mit Bogenhalle (metro), Bahnhof mit Flachdach-Bahnsteig
+// (hbf/bhf) und kleiner Haltepunkt auf dem Land (halt). Jeder Bahnhof trägt seinen eigenen Namen.
 import * as THREE from 'three'
-import { STATION, CHUNK } from './config.js'
-import {
-  boxGeo, rodGeo, planeGeo, archShape, createGeoBag, colorize,
-} from './geometry.js'
+import { CHUNK } from './config.js'
+import { boxGeo, rodGeo, planeGeo, createGeoBag } from './geometry.js'
+import { platformLengthFor } from './world/alignment.js'
 import {
   makePlatformSignTexture, makeHangingSignTexture, makeDepartureBoardTexture,
   makeClockTexture, makeStationTitleTexture,
 } from './textures.js'
 
-/**
- * Beschilderung und Anzeigen des Startbahnhofs.
- * Die Texte kommen aus den Streckendaten; die Architektur ist ein eigener, vereinfachter Entwurf.
- */
 export function createStationKit(route, M) {
-  const name = route.from || 'Bahnhof'
-  const platformLabel = route.stations?.[0]?.platform || 'Gleis 14'
-  const platformNum = (platformLabel.match(/\d+/) || ['14'])[0]
-  const tPlatform = makePlatformSignTexture(name, platformLabel)
-  const tHanging = makeHangingSignTexture(name, platformNum)
+  const mat = (opts) => new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.05, ...opts })
   const tBoard = makeDepartureBoardTexture(route, '08:12')
   const tClock = makeClockTexture('08:12')
-  const tTitle = makeStationTitleTexture(name)
-
-  const mat = (opts) => new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.05, ...opts })
   const mats = {
-    platformSign: mat({ map: tPlatform, polygonOffset: true, polygonOffsetFactor: -3 }),
-    hangingSign: mat({ map: tHanging, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -3 }),
-    title: mat({ map: tTitle, transparent: true, roughness: 0.68, metalness: 0.12, polygonOffset: true, polygonOffsetFactor: -4, alphaTest: 0.04 }),
-    board: new THREE.MeshBasicMaterial({ map: tBoard, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3 }),
+    board: new THREE.MeshBasicMaterial({ map: tBoard, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, side: THREE.DoubleSide }),
     clock: new THREE.MeshBasicMaterial({ map: tClock, transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3 }),
   }
+  const cache = new Map()
+  function forStation(st) {
+    if (cache.has(st.id)) return cache.get(st.id)
+    const platformLabel = st.platform || 'Gleis 1'
+    const platformNum = (platformLabel.match(/\d+/) || ['1'])[0]
+    const tP = makePlatformSignTexture(st.name, platformLabel)
+    const tH = makeHangingSignTexture(st.name, platformNum)
+    const tT = makeStationTitleTexture(st.name)
+    const ps = mat({ map: tP, polygonOffset: true, polygonOffsetFactor: -3 })
+    const hs = mat({ map: tH, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -3 })
+    const ti = mat({ map: tT, transparent: true, roughness: 0.68, metalness: 0.12, polygonOffset: true, polygonOffsetFactor: -4, alphaTest: 0.04 })
+    const entry = {
+      platformSign: ps, hangingSign: hs, title: ti,
+      dispose() { tP.dispose(); tH.dispose(); tT.dispose(); ps.dispose(); hs.dispose(); ti.dispose() },
+    }
+    cache.set(st.id, entry)
+    return entry
+  }
   return {
-    name, platformLabel, platformNum, mats,
+    mats, forStation,
     dispose() {
-      tPlatform.dispose(); tHanging.dispose(); tBoard.dispose(); tClock.dispose(); tTitle.dispose()
-      for (const m of Object.values(mats)) m.dispose()
+      tBoard.dispose(); tClock.dispose(); mats.board.dispose(); mats.clock.dispose()
+      for (const e of cache.values()) e.dispose()
+      cache.clear()
     },
   }
 }
 
-function canopyY(x) {
-  const dx = Math.max(-1, Math.min(1, (x - STATION.canopyCx) / STATION.canopyRx))
-  return STATION.canopyY0 + STATION.canopyRy * Math.sqrt(Math.max(0, 1 - dx * dx))
+// ---------- Bogenhalle (nur metro) ----------
+const ARCH = { cx: 0.45, rx: 10.85, ry: 9.3, y0: 4.5, bay: 14 }
+const archPoint = (th) => ({ x: ARCH.cx + ARCH.rx * Math.cos(th), y: ARCH.y0 + ARCH.ry * Math.sin(th) })
+const canopyY = (x) => {
+  const dx = Math.max(-1, Math.min(1, (x - ARCH.cx) / ARCH.rx))
+  return ARCH.y0 + ARCH.ry * Math.sqrt(Math.max(0, 1 - dx * dx))
 }
-
-function archPoint(theta) {
-  return {
-    x: STATION.canopyCx + STATION.canopyRx * Math.cos(theta),
-    y: STATION.canopyY0 + STATION.canopyRy * Math.sin(theta),
-  }
-}
-
-function archGridGeometry(theta0, theta1, zA, zB, nTheta = 22) {
+function archGridGeometry(theta0, theta1, zA, zB, nTheta = 18) {
   const pos = [], uv = [], idx = []
   for (let i = 0; i <= nTheta; i++) {
     const th = theta0 + (theta1 - theta0) * (i / nTheta)
     const p = archPoint(th)
     pos.push(p.x, p.y, zA, p.x, p.y, zB)
-    uv.push(i / nTheta * 4, 0, i / nTheta * 4, 1)
+    uv.push((i / nTheta) * 4, 0, (i / nTheta) * 4, 1)
   }
-  for (let i = 0; i < nTheta; i++) {
-    const a = i * 2, b = a + 1, c = a + 2, d = a + 3
-    idx.push(a, c, b, b, c, d)
-  }
+  for (let i = 0; i < nTheta; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, c, b, b, c, d) }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
@@ -70,7 +68,6 @@ function archGridGeometry(theta0, theta1, zA, zB, nTheta = 22) {
   return g
 }
 
-/** Doppelseitiges Schild aus zwei korrekt lesbaren Einzelflächen. */
 function addDoubleFacedSign(bag, material, w, h, x, y, z, facing = 'z') {
   if (facing === 'z') {
     bag.add(material, planeGeo(w, h, { x, y, z: z - 0.012, ry: Math.PI }))
@@ -81,241 +78,369 @@ function addDoubleFacedSign(bag, material, w, h, x, y, z, facing = 'z') {
   }
 }
 
-function archPanelGeometry(w, h, r, x, base, zCenter) {
-  const g = new THREE.ShapeGeometry(archShape(w, h, r), 18)
-  g.rotateY(-Math.PI / 2)
-  g.translate(x, base, zCenter - w / 2)
-  return g
-}
-
 /**
- * Ergänzt einen Weltabschnitt um Bahnsteig, Bahnsteighalle und Empfangsgebäude.
- * Läuft nur in den geraden Abschnitten des Startbahnhofs (kappa = 0).
+ * Ergänzt einen Weltabschnitt um den Teil eines Bahnhofs, der in diesem Abschnitt liegt.
+ * zone: { st, pl, s0, s1 } aus dem Streckenplan.
  */
-export function addStationChunk(group, chunk, kit, M, route) {
-  const s0 = chunk.start, s1 = s0 + CHUNK
-  if (s1 <= STATION.start - 2 || s0 >= STATION.facadeEnd + 2) return
-  const zOf = (s) => -(s - s0)
+export function addStationChunk(group, chunk, zone, kit, M) {
+  const st = zone.st, pl = zone.pl
+  const rank = st.rank || 'bhf'
+  const metro = rank === 'metro'
+  const halt = rank === 'halt'
+  const cs = chunk.start, pe = chunk.pose
+  const off = st.sM - cs
+  const Z = (ds) => -(ds + off)
+  const inChunk = (ds, pad = 2) => { const s = st.sM + ds; return s > cs - pad && s < cs + CHUNK + pad }
+  const seg = (dsA, dsB, pad = 1) => {
+    const a = Math.max(dsA, cs - pad - st.sM), b = Math.min(dsB, cs + CHUNK + pad - st.sM)
+    if (b - a < 0.05) return null
+    return { z: Z((a + b) / 2), len: b - a }
+  }
+  const sm = kit.forStation(st)
   const solid = createGeoBag(), glass = createGeoBag()
+  const S = (mat, g) => solid.add(mat, g)
+  const G = (mat, g) => glass.add(mat, g)
+  const P = { x0: 2.25, x1: 8.75, y: 0.55 }
+  const platStart = halt ? -10 : -18
+  const platEnd = halt ? 160 : pl + 8
 
-  // ---------- Bahnsteig ----------
+  // ---------- Bahnsteige (beidseitig) ----------
   {
-    const a = Math.max(STATION.platformStart, s0), b = Math.min(STATION.platformEnd, s1)
-    if (b - a > 0.5) {
-      const len = b - a, zc = zOf((a + b) / 2)
-      const x0 = STATION.platformX0, x1 = STATION.platformX1
-      const width = x1 - x0, cx = (x0 + x1) / 2
-      // Unterbau + Deckschicht
-      solid.add(M.concreteDark, boxGeo(width - 0.22, 0.68, len, { x: cx, y: -0.12, z: zc }))
-      solid.add(M.platformTop, boxGeo(width, 0.16, len, { x: cx, y: STATION.platformY - 0.08, z: zc }))
-      // Bahnsteigkante, Sicherheitslinie, Taststreifen
-      solid.add(M.concreteDark, boxGeo(0.30, 0.30, len, { x: x0 + 0.15, y: STATION.platformY - 0.14, z: zc }))
-      solid.add(M.safetyLine, boxGeo(0.15, 0.018, len, { x: x0 + 0.55, y: STATION.platformY + 0.009, z: zc }))
-      glass.add(M.tactile, boxGeo(0.42, 0.018, len, { x: x0 + 1.02, y: STATION.platformY + 0.012, z: zc }))
-      // Gegenbahnsteig auf der linken Gleisseite (gleiche Höhe, nur mit Kante/Sicherheitslinie)
-      const lx0 = -x1, lx1 = -x0, lcx = -cx
-      solid.add(M.concreteDark, boxGeo(width - 0.22, 0.68, len, { x: lcx, y: -0.12, z: zc }))
-      solid.add(M.platformTop, boxGeo(width, 0.16, len, { x: lcx, y: STATION.platformY - 0.08, z: zc }))
-      solid.add(M.concreteDark, boxGeo(0.30, 0.30, len, { x: lx1 - 0.15, y: STATION.platformY - 0.14, z: zc }))
-      solid.add(M.safetyLine, boxGeo(0.15, 0.018, len, { x: lx1 - 0.55, y: STATION.platformY + 0.009, z: zc }))
-      glass.add(M.tactile, boxGeo(0.42, 0.018, len, { x: lx1 - 1.02, y: STATION.platformY + 0.012, z: zc }))
-      // Abschlusskante am Bahnsteigende
-      if (b >= STATION.platformEnd - 0.6) {
-        solid.add(M.concreteDark, boxGeo(width, 1.0, 0.4, { x: cx, y: 0.05, z: zOf(b) + 0.2 }))
-        solid.add(M.concreteDark, boxGeo(width, 1.0, 0.4, { x: lcx, y: 0.05, z: zOf(b) + 0.2 }))
+    const sc = seg(platStart, platEnd)
+    if (sc) {
+      const width = P.x1 - P.x0, cx = (P.x0 + P.x1) / 2
+      for (const side of [1, -1]) {
+        const sx = side * cx, xEdge = side * P.x0, xOuter = side * P.x1
+        S(M.concreteDark, boxGeo(width - 0.22, 0.68, sc.len, { x: sx, y: -0.12, z: sc.z }))
+        S(M.platformTop, boxGeo(width, 0.16, sc.len, { x: sx, y: P.y - 0.08, z: sc.z }))
+        S(M.concreteDark, boxGeo(0.30, 0.30, sc.len, { x: xEdge + side * 0.15, y: P.y - 0.14, z: sc.z }))
+        S(M.safetyLine, boxGeo(0.15, 0.018, sc.len, { x: xEdge + side * 0.55, y: P.y + 0.009, z: sc.z }))
+        G(M.tactile, boxGeo(0.42, 0.018, sc.len, { x: xEdge + side * 1.02, y: P.y + 0.012, z: sc.z }))
+        void xOuter
+      }
+      if (platEnd >= st.sM + pl - 0.01 + st.sM * 0 - st.sM && inChunk(platEnd - 0.4, 1.5)) {
+        S(M.concreteDark, boxGeo(width, 1.0, 0.4, { x: cx, y: 0.05, z: Z(platEnd) + 0.2 }))
+        S(M.concreteDark, boxGeo(width, 1.0, 0.4, { x: -cx, y: 0.05, z: Z(platEnd) + 0.2 }))
+      }
+      // Bahnsteigkopf am Anfang
+      if (inChunk(platStart + 0.3, 1.5)) {
+        S(M.concreteDark, boxGeo(width, 0.95, 0.35, { x: cx, y: 0.08, z: Z(platStart) - 0.1 }))
+        S(M.concreteDark, boxGeo(width, 0.95, 0.35, { x: -cx, y: 0.08, z: Z(platStart) - 0.1 }))
       }
     }
   }
 
-  // ---------- Bahnsteighalle (Bogen mit Stahlbindern und Glasdach) ----------
-  {
-    const a = Math.max(STATION.start, s0), b = Math.min(STATION.facadeEnd, s1)
-    if (b - a > 1) {
-      const zA = zOf(a), zB = zOf(b)
-      // Dachhaut
-      glass.add(M.shedGlass, archGridGeometry(0.055, Math.PI - 0.055, zA, zB, 24))
-      // Längspfetten
-      const purlinXs = [-9.4, -6.8, -4.2, -1.6, STATION.canopyCx, 2.5, 5.2, 7.7, 9.8]
-      for (const x of purlinXs) {
-        solid.add(M.shedSteel, rodGeo([x, canopyY(x) - 0.10, zA], [x, canopyY(x) - 0.10, zB], 0.052, 6))
+  // ---------- Halle / Bahnsteigdach ----------
+  const hallStart = -16, hallEnd = pl + 4
+  if (metro) {
+    const a = Math.max(hallStart, cs - 1 - st.sM), b = Math.min(hallEnd, cs + CHUNK + 1 - st.sM)
+    if (b > a) {
+      const zA = Z(a), zB = Z(b)
+      G(M.shedGlass, archGridGeometry(0.055, Math.PI - 0.055, zA, zB, 18))
+      for (const x of [-9.4, -6.8, -4.2, -1.6, ARCH.cx, 2.5, 5.2, 7.7, 9.8]) {
+        S(M.shedSteel, rodGeo([x, canopyY(x) - 0.10, zA], [x, canopyY(x) - 0.10, zB], 0.05, 5))
       }
-      // Binder (Rippen) im 14-m-Raster
-      const k0 = Math.ceil((a - STATION.start) / STATION.bay), k1 = Math.floor((b - STATION.start) / STATION.bay)
-      const ribZs = []
-      const thetaSegs = 20
-      for (let k = k0; k <= k1; k++) {
-        const sRib = STATION.start + k * STATION.bay
-        const zR = zOf(sRib); ribZs.push(zR)
-        let prev = archPoint(0.04)
-        for (let i = 1; i <= thetaSegs; i++) {
-          const th = 0.04 + (Math.PI - 0.08) * (i / thetaSegs)
-          const p = archPoint(th)
-          solid.add(M.shedSteel, rodGeo([prev.x, prev.y, zR], [p.x, p.y, zR], 0.115, 6))
-          prev = p
-        }
-        // Stützen auf rechtem und linkem Bahnsteig
-        for (const [cx, baseY] of [[8.25, STATION.platformY], [-7.35, STATION.platformY]]) {
-          const topY = canopyY(cx) - 0.12
-          solid.add(M.shedSteel, boxGeo(0.26, topY - baseY, 0.26, { x: cx, y: (topY + baseY) / 2, z: zR }))
-          solid.add(M.stoneDark, boxGeo(0.52, 0.5, 0.52, { x: cx, y: baseY + 0.25, z: zR }))
-          solid.add(M.shedSteel, boxGeo(0.62, 0.16, 0.62, { x: cx, y: topY - 0.06, z: zR }))
-          // Kopfstrebe zum Bogen
-          const mid = archPoint(Math.PI * 0.5)
-          solid.add(M.shedSteel, rodGeo([cx, topY - 0.3, zR], [cx, canopyY(cx) + 0.55, zR], 0.06, 5))
-        }
+    }
+    const k0 = Math.ceil((Math.max(hallStart, cs - 6 - st.sM)) / ARCH.bay)
+    const k1 = Math.floor((Math.min(hallEnd, cs + CHUNK + 6 - st.sM)) / ARCH.bay)
+    for (let k = k0; k <= k1; k++) {
+      const ds = k * ARCH.bay
+      if (!inChunk(ds, 5)) continue
+      const zR = Z(ds)
+      let prev = archPoint(0.04)
+      for (let i = 1; i <= 12; i++) {
+        const th = 0.04 + (Math.PI - 0.08) * (i / 12)
+        const p = archPoint(th)
+        S(M.shedSteel, rodGeo([prev.x, prev.y, zR], [p.x, p.y, zR], 0.115, 5))
+        prev = p
       }
-      // Windverbände zwischen benachbarten Bogen
-      if (ribZs.length >= 2) {
-        const braces = 10
-        for (let r = 0; r < ribZs.length - 1; r++) {
-          for (let i = 0; i < braces; i++) {
-            const t0 = 0.28 + (Math.PI - 0.56) * (i / braces), t1 = 0.28 + (Math.PI - 0.56) * ((i + 1) / braces)
-            const pA = archPoint(t0), pB = archPoint(t1)
-            if (r % 2 === 0) solid.add(M.shedSteel, rodGeo([pA.x, pA.y + 0.08, ribZs[r]], [pB.x, pB.y + 0.08, ribZs[r + 1]], 0.032, 5))
-            else solid.add(M.shedSteel, rodGeo([pB.x, pB.y + 0.08, ribZs[r]], [pA.x, pA.y + 0.08, ribZs[r + 1]], 0.032, 5))
-          }
-        }
+      for (const cx of [8.25, -7.35]) {
+        const topY = canopyY(cx) - 0.12
+        S(M.shedSteel, boxGeo(0.26, topY - P.y, 0.26, { x: cx, y: (topY + P.y) / 2, z: zR }))
+        S(M.stoneDark, boxGeo(0.52, 0.5, 0.52, { x: cx, y: P.y + 0.25, z: zR }))
+        S(M.shedSteel, boxGeo(0.62, 0.16, 0.62, { x: cx, y: topY - 0.06, z: zR }))
       }
-      // Hallenlampen: an jedem zweiten Binder zwei Leuchten über dem Bahnsteig
-      for (let k = k0; k <= k1; k++) {
-        if ((k + 100) % 2 !== 0) continue
-        const zR = zOf(STATION.start + k * STATION.bay)
+      if ((k + 100) % 2 === 0) {
         for (const lx of [4.15, 7.25]) {
           const ceilY = canopyY(lx) - 0.15
-          const lampY = 8.35
-          if (ceilY - lampY < 0.4) continue
-          solid.add(M.shedSteel, rodGeo([lx, ceilY, zR], [lx, lampY + 0.05, zR], 0.026, 5))
-          solid.add(M.shedSteel, boxGeo(1.05, 0.09, 0.32, { x: lx, y: lampY, z: zR }))
-          glass.add(M.lampWarm, boxGeo(0.86, 0.028, 0.2, { x: lx, y: lampY - 0.064, z: zR }))
+          if (ceilY - 8.35 < 0.4) continue
+          S(M.shedSteel, rodGeo([lx, ceilY, zR], [lx, 8.4, zR], 0.026, 5))
+          S(M.shedSteel, boxGeo(1.05, 0.09, 0.32, { x: lx, y: 8.35, z: zR }))
+          G(M.lampWarm, boxGeo(0.86, 0.028, 0.2, { x: lx, y: 8.286, z: zR }))
         }
       }
     }
-  }
-
-  // ---------- Hängeschilder, Abfahrtstafeln, Uhren ----------
-  const sHanging = [-336, -252, -168, -84, 2]
-  for (const s of sHanging) {
-    if (s < s0 + 2.2 || s > s1 - 2.2) continue
-    const z = zOf(s), x = 5.35, y = 5.1
-    solid.add(M.stationRoof, boxGeo(3.32, 0.80, 0.11, { x, y, z }))
-    for (const dx of [-1.25, 1.25]) solid.add(M.shedSteel, rodGeo([x + dx, y + 0.4, z], [x + dx, canopyY(x + dx) - 0.14, z], 0.022, 5))
-    addDoubleFacedSign(glass, kit.mats.hangingSign, 3.16, 0.68, x, y, z, 'z')
-  }
-  const sBoards = [-24, -148, -272]
-  for (const s of sBoards) {
-    if (s < s0 + 1.7 || s > s1 - 1.7) continue
-    const z = zOf(s), x = 6.25, y = 5.85, w = 2.75, h = 1.85
-    solid.add(M.stationRoof, boxGeo(w + 0.14, h + 0.14, 0.16, { x, y, z }))
-    for (const dx of [-1.2, 1.2]) solid.add(M.shedSteel, rodGeo([x + dx, y + h / 2, z], [x + dx, canopyY(x + dx) - 0.14, z], 0.03, 5))
-    addDoubleFacedSign(glass, kit.mats.board, w, h, x, y, z, 'z')
-  }
-  const sClocks = [-6, -76, -158, -242, -326]
-  for (const s of sClocks) {
-    if (s < s0 + 1 || s > s1 - 1) continue
-    const z = zOf(s), x = 4.85, y = 5.25
-    solid.add(M.stationRoof, new THREE.CylinderGeometry(0.56, 0.56, 0.16, 28).rotateX(Math.PI / 2).translate(x, y, z))
-    solid.add(M.shedSteel, rodGeo([x, y + 0.5, z], [x, canopyY(x) - 0.14, z], 0.026, 5))
-    const face = new THREE.CircleGeometry(0.5, 44)
-    glass.add(kit.mats.clock, face.clone().rotateY(Math.PI).translate(x, y, z - 0.085))
-    glass.add(kit.mats.clock, face.clone().translate(x, y, z + 0.085))
-  }
-
-  // ---------- Bahnsteig-Namensschilder auf Pfosten ----------
-  const sPosts = [-352, -290, -218, -110, -46, 18]
-  for (const s of sPosts) {
-    if (s < s0 + 1.6 || s > s1 - 1.6) continue
-    const z = zOf(s), x = 3.55, y = 3.15, w = 2.25, h = 0.68
-    solid.add(M.signPost, boxGeo(0.09, 2.85, 0.09, { x: x + 0.05, y: 1.95, z }))
-    solid.add(M.stationRoof, boxGeo(0.09, h + 0.08, w + 0.08, { x: x, y, z }))
-    addDoubleFacedSign(glass, kit.mats.platformSign, w, h, x, y, z, 'x')
-    // kleines Bahnsteignummern-Feld darunter
-    solid.add(M.stationRoof, boxGeo(0.07, 0.26, 0.5, { x: x, y: y - 0.56, z: z + w / 2 + 0.35 }))
-  }
-
-  // ---------- Bänke und Abfalleimer ----------
-  for (let k = 0; k < 4; k++) {
-    const s = STATION.start + 21 + k * STATION.bay
-    if (s < s0 + 1.5 || s > s1 - 1.5) continue
-    const z = zOf(s), x = 7.45, top = STATION.platformY
-    solid.add(M.benchWood, boxGeo(0.52, 0.075, 2.25, { x, y: top + 0.47, z }))
-    solid.add(M.benchWood, boxGeo(0.08, 0.5, 2.25, { x: x + 0.31, y: top + 0.75, z, rz: -0.1 }))
-    for (const dz of [-0.9, 0.9]) {
-      solid.add(M.benchMetal, boxGeo(0.48, 0.46, 0.07, { x, y: top + 0.23, z: z + dz }))
-      solid.add(M.benchMetal, boxGeo(0.07, 0.54, 0.07, { x: x + 0.3, y: top + 0.7, z: z + dz }))
+  } else if (!halt) {
+    // Flachdach-Bahnsteig mit Glasdach und Stützen
+    const cStart = rank === 'hbf' ? -6 : 12, cEnd = rank === 'hbf' ? pl + 2 : pl - 12
+    const a = Math.max(cStart, cs - st.sM), b = Math.min(cEnd, cs + CHUNK - st.sM)
+    if (b > a) {
+      const zA = Z(a), zB = Z(b), len = b - a, zc = Z((a + b) / 2), yTop = rank === 'hbf' ? 4.75 : 4.45
+      S(M.shedSteel, boxGeo(6.5, 0.2, len, { x: 5.55, y: yTop, z: zc }))
+      G(M.shedGlass, boxGeo(6.7, 0.07, len, { x: 5.55, y: yTop + 0.16, z: zc }))
+      S(M.shedSteel, boxGeo(0.18, 0.28, len, { x: 2.45, y: yTop - 0.14, z: zc }))
+      S(M.shedSteel, boxGeo(0.18, 0.28, len, { x: 8.72, y: yTop - 0.14, z: zc }))
+      // Lichtband unter dem Dach
+      G(M.lampWarm, boxGeo(0.5, 0.035, len * 0.86, { x: 5.5, y: yTop - 0.13, z: zc }))
     }
-    solid.add(M.benchMetal, boxGeo(0.06, 0.05, 2.2, { x: x + 0.28, y: top + 1.0, z }))
-    // Abfalleimer
-    solid.add(M.trashBin, new THREE.CylinderGeometry(0.23, 0.2, 0.82, 12).translate(x + 0.1, top + 0.41, z + 1.65))
-    solid.add(M.benchMetal, new THREE.CylinderGeometry(0.25, 0.25, 0.06, 12).translate(x + 0.1, top + 0.85, z + 1.65))
+    for (let ds = cStart + 12; ds < cEnd; ds += rank === 'hbf' ? 24 : 28) {
+      if (!inChunk(ds, 1)) continue
+      const z = Z(ds), yTop = rank === 'hbf' ? 4.65 : 4.35
+      for (const cx of [3.0, 8.25]) S(M.shedSteel, boxGeo(0.24, yTop - P.y, 0.24, { x: cx, y: (yTop + P.y) / 2, z }))
+      for (const cx of [3.0, 8.25]) S(M.stoneDark, boxGeo(0.46, 0.42, 0.46, { x: cx, y: P.y + 0.21, z }))
+    }
+    // Kleiner Unterstand auf dem linken Bahnsteig
+    const shA = rank === 'hbf' ? 120 : 70
+    for (let ds = shA; ds < cEnd - 30; ds += 96) {
+      if (!inChunk(ds + 7, 1)) continue
+      const z = Z(ds + 7)
+      S(M.shedSteel, boxGeo(4.6, 0.16, 14, { x: -5.6, y: 3.2, z }))
+      G(M.shedGlass, boxGeo(4.8, 0.06, 14.2, { x: -5.6, y: 3.32, z }))
+      for (const dz of [-6.4, 0, 6.4]) for (const cx of [-3.6, -7.6]) S(M.shedSteel, boxGeo(0.14, 2.65, 0.14, { x: cx, y: P.y + 1.32, z: z + dz }))
+      G(M.lampWarm, boxGeo(0.36, 0.03, 3.6, { x: -5.6, y: 3.09, z }))
+    }
+  } else {
+    // Haltepunkt: kleiner Glasunterstand
+    if (inChunk(58, 8)) {
+      const z = Z(60)
+      S(M.shedSteel, boxGeo(3.6, 0.16, 11, { x: 6.15, y: 3.15, z }))
+      G(M.shedGlass, boxGeo(3.8, 0.06, 11.2, { x: 6.15, y: 3.26, z }))
+      for (const dz of [-5, 0, 5]) {
+        S(M.shedSteel, boxGeo(0.13, 2.6, 0.13, { x: 4.55, y: P.y + 1.3, z: z + dz }))
+        S(M.shedSteel, boxGeo(0.13, 2.6, 0.13, { x: 7.75, y: P.y + 1.3, z: z + dz }))
+      }
+      G(M.shedGlass, boxGeo(0.06, 2.2, 10.4, { x: 7.86, y: P.y + 1.15, z }))
+      G(M.lampWarm, boxGeo(0.4, 0.035, 4, { x: 6.15, y: 3.04, z }))
+      // Bank
+      S(M.benchWood, boxGeo(0.5, 0.08, 2.1, { x: 7.5, y: P.y + 0.48, z }))
+      for (const dz of [-0.85, 0.85]) S(M.benchMetal, boxGeo(0.46, 0.44, 0.07, { x: 7.5, y: P.y + 0.23, z: z + dz }))
+      S(M.benchWood, boxGeo(0.08, 0.48, 2.1, { x: 7.76, y: P.y + 0.78, z, rz: -0.1 }))
+    }
   }
 
-  // ---------- Empfangsgebäude mit Bogengliederung ----------
-  {
-    const a = Math.max(STATION.start, s0), b = Math.min(STATION.facadeEnd + 1, s1)
-    if (b - a > 1) {
-      const len = b - a, zc = zOf((a + b) / 2), fx = STATION.facadeX
+  // ---------- Empfangsgebäude ----------
+  let facadeX = 0, titleDs = 0, titleY = 0, titleW = 0, buildingEnd = 0
+  if (metro) {
+    facadeX = 12.2; buildingEnd = Math.min(pl * 0.74, 340); titleDs = 30 + (buildingEnd - 30) * 0.5; titleY = 11.15; titleW = Math.min(22, (buildingEnd - 40) * 0.42)
+    const a = Math.max(30, cs - st.sM), b = Math.min(buildingEnd, cs + CHUNK - st.sM) // in ds-Koordinaten, 0..CHUNK
+    const ba = Math.max(30, cs - st.sM), bb = Math.min(buildingEnd, cs + CHUNK - st.sM)
+    if (bb > ba) {
+      const len = bb - ba, zc = Z((ba + bb) / 2), depth = 12, fx = facadeX
       const wallTop = 12.7, wallBase = -0.6
-      solid.add(M.stone, boxGeo(STATION.facadeDepth, wallTop - wallBase, len, { x: fx + STATION.facadeDepth / 2, y: (wallTop + wallBase) / 2, z: zc }))
-      // Sockel, Gesimse, Fries
-      solid.add(M.stoneDark, boxGeo(0.28, 1.25, len, { x: fx - 0.1, y: STATION.platformY + 0.62, z: zc }))
-      solid.add(M.stoneDark, boxGeo(0.5, 0.34, len, { x: fx - 0.18, y: 10.95, z: zc }))
-      solid.add(M.stone, boxGeo(0.62, 0.34, len, { x: fx - 0.24, y: 12.55, z: zc }))
-      solid.add(M.stone, boxGeo(0.26, 0.22, len, { x: fx - 0.1, y: 4.35, z: zc }))
-      // Dach (Mansarde)
-      const zn = zOf(a), zf = zOf(b)
-      const frontSlope = [fx - 0.45, 12.72, 0, 14.35, 15.75, 13.35, 22.5, 15.75, 24.35, 12.72]
-      const strip = (x0, y0, x1, y1) => {
-        const g = new THREE.BufferGeometry()
-        g.setAttribute('position', new THREE.Float32BufferAttribute([
-          x0, y0, zn, x1, y1, zn, x1, y1, zf,
-          x0, y0, zn, x1, y1, zf, x0, y0, zf,
-        ], 3))
-        g.computeVertexNormals()
-        return g
-      }
-      solid.add(M.stationRoof, strip(frontSlope[0], frontSlope[1], frontSlope[3], frontSlope[4]))
-      solid.add(M.stationRoof, strip(frontSlope[3], frontSlope[4], frontSlope[6], frontSlope[7]))
-      solid.add(M.stationRoof, strip(frontSlope[6], frontSlope[7], frontSlope[8], frontSlope[9]))
-      // Giebelwände an den Chunkgrenzen vermeiden sichtbare Lücken: dünne Traufbretter
-      solid.add(M.stationRoof, boxGeo(0.18, 0.3, len, { x: fx - 0.42, y: 12.72, z: zc }))
-
+      S(M.stone, boxGeo(depth, wallTop - wallBase, len, { x: fx + depth / 2, y: (wallTop + wallBase) / 2, z: zc }))
+      S(M.stoneDark, boxGeo(0.28, 1.25, len, { x: fx - 0.1, y: P.y + 0.62, z: zc }))
+      S(M.stoneDark, boxGeo(0.5, 0.34, len, { x: fx - 0.18, y: 10.95, z: zc }))
+      S(M.stone, boxGeo(0.62, 0.34, len, { x: fx - 0.24, y: 12.55, z: zc }))
+      S(M.stationRoof, boxGeo(depth + 1.2, 0.45, len, { x: fx + depth / 2, y: 13.1, z: zc }))
+      S(M.stationRoof, boxGeo(depth * 0.6, 1.6, len, { x: fx + depth / 2 + 1.2, y: 14.1, z: zc }))
       // Bogfenster im 7-m-Raster
-      const kMin = Math.ceil((a + 3.4 + 376) / 7) - 1
-      for (let k = kMin; k <= kMin + 12; k++) {
-        const sWin = -376 + k * 7
-        if (sWin < a + 3.35 || sWin > b - 3.35 || sWin > 34) continue
-        const zw = zOf(sWin)
-        // oberes Bogenfenster
-        solid.add(M.stoneDark, archPanelGeometry(3.24, 6.02, 1.62, fx - 0.03, 4.52, zw))
-        glass.add(M.stationGlass, archPanelGeometry(2.64, 5.56, 1.32, fx - 0.06, 4.75, zw))
-        solid.add(M.stationRoof, boxGeo(0.07, 5.36, 0.075, { x: fx - 0.085, y: 4.75 + 2.68, z: zw }))
-        solid.add(M.stationRoof, boxGeo(0.07, 0.075, 2.64, { x: fx - 0.085, y: 4.75 + 2.55, z: zw }))
-        solid.add(M.stationRoof, boxGeo(0.07, 0.075, 2.64, { x: fx - 0.085, y: 4.75 + 4.22, z: zw }))
-        // unteres Fenster / Eingang
-        if (k % 2 === 0) {
-          solid.add(M.stoneDark, archPanelGeometry(2.64, 3.12, 1.3, fx - 0.03, 1.25, zw))
-          glass.add(M.stationGlass, archPanelGeometry(2.12, 2.72, 1.05, fx - 0.06, 1.45, zw))
-          solid.add(M.stationRoof, boxGeo(0.07, 2.58, 0.07, { x: fx - 0.085, y: 1.45 + 1.29, z: zw }))
-        } else {
-          solid.add(M.stoneDark, archPanelGeometry(2.64, 3.12, 1.3, fx - 0.03, 1.25, zw))
-          solid.add(M.stationRoof, boxGeo(0.08, 2.45, 1.75, { x: fx - 0.075, y: 2.38, z: zw }))
-          solid.add(M.benchMetal, boxGeo(0.05, 0.06, 0.34, { x: fx - 0.13, y: 2.12, z: zw - 0.42 }))
-        }
-        // Pilaster zwischen den Achsen
-        solid.add(M.stone, boxGeo(0.16, 9.8, 0.42, { x: fx - 0.06, y: 5.45, z: zw + 3.5 }))
-        // Wandleuchte über dem unteren Fenster
-        solid.add(M.stationRoof, boxGeo(0.2, 0.1, 0.55, { x: fx - 0.22, y: 4.12, z: zw }))
-        glass.add(M.lampWarm, boxGeo(0.06, 0.05, 0.42, { x: fx - 0.31, y: 4.07, z: zw }))
+      const k0 = Math.ceil((ba - 30 + 3.4) / 7), k1 = Math.floor((bb - 30 + 3.4) / 7)
+      for (let k = k0; k <= k1; k++) {
+        const dsW = 30 + k * 7
+        if (dsW < ba + 2.6 || dsW > bb - 2.6) continue
+        const zw = Z(dsW)
+        S(M.stoneDark, boxGeo(0.14, 6.2, 3.5, { x: fx - 0.02, y: 8.0, z: zw }))
+        G(M.stationGlass, planeGeo(2.7, 5.5, { x: fx - 0.11, y: 8.0, z: zw, ry: -Math.PI / 2 }))
+        S(M.stoneDark, boxGeo(0.1, 0.12, 2.7, { x: fx - 0.14, y: 8.0, z: zw }))
+        S(M.stoneDark, boxGeo(0.14, 3.4, 3.5, { x: fx - 0.02, y: 2.55, z: zw }))
+        if (k % 2 === 0) G(M.stationGlass, planeGeo(2.7, 2.75, { x: fx - 0.11, y: 2.55, z: zw, ry: -Math.PI / 2 }))
+        else S(M.stationRoof, boxGeo(0.1, 2.5, 1.8, { x: fx - 0.08, y: 2.55, z: zw }))
+        S(M.stone, boxGeo(0.16, 9.8, 0.42, { x: fx - 0.06, y: 5.45, z: zw + 3.5 }))
+        S(M.stationRoof, boxGeo(0.2, 0.1, 0.55, { x: fx - 0.22, y: 4.12, z: zw }))
+        G(M.lampWarm, boxGeo(0.06, 0.05, 0.42, { x: fx - 0.31, y: 4.07, z: zw }))
       }
+    }
+    // Zugang zum Bahnsteig (Vordach)
+    if (inChunk(titleDs, 9)) {
+      const z = Z(titleDs)
+      S(M.shedSteel, boxGeo(3.6, 0.18, 12, { x: 10.4, y: 3.85, z }))
+      G(M.shedGlass, boxGeo(3.8, 0.06, 12.2, { x: 10.4, y: 3.97, z }))
+      for (const dz of [-5.4, 5.4]) S(M.shedSteel, boxGeo(0.2, 3.2, 0.2, { x: 8.95, y: P.y + 1.6, z: z + dz }))
+      G(M.lampWarm, boxGeo(2.4, 0.04, 0.4, { x: 10.4, y: 3.74, z }))
+      S(M.stoneDark, boxGeo(0.3, 3.4, 5.2, { x: facadeX - 0.16, y: 1.95, z }))
+      G(M.stationGlass, planeGeo(4.6, 2.9, { x: facadeX - 0.34, y: 2.0, z, ry: -Math.PI / 2 }))
+    }
+    if (inChunk(titleDs, 13)) {
+      G(sm.title, planeGeo(titleW, Math.min(1.25, titleW * 0.055 + 0.2), { x: facadeX - 0.07, y: titleY, z: Z(titleDs), ry: -Math.PI / 2 }))
+    }
+  } else if (!halt) {
+    const isHbf = rank === 'hbf'
+    facadeX = 12.4
+    const bStart = isHbf ? 36 : 46, blen = isHbf ? 168 : 110
+    buildingEnd = bStart + blen
+    const bh = isHbf ? 11.2 : 8.2
+    titleDs = bStart + blen * 0.5; titleY = bh - 1.05; titleW = Math.min(21, blen * 0.42)
+    titleW = Math.min(titleW, 21)
+    const sec = seg(bStart, buildingEnd)
+    if (sec) {
+      const wallC = isHbf ? '#d8ccb8' : '#cfc2ad', roofC = '#4a4f53', fx = facadeX, depth = 10
+      S(M.settlement, boxGeo(depth, bh + 0.6, sec.len, { x: fx + depth / 2, y: bh / 2 - 0.1, z: sec.z, c: wallC }))
+      S(M.settlement, boxGeo(0.35, 0.9, sec.len, { x: fx - 0.12, y: P.y + 0.45, z: sec.z, c: '#8d8478' }))
+      S(M.settlement, boxGeo(0.5, 0.3, sec.len, { x: fx - 0.16, y: bh - 0.55, z: sec.z, c: '#b7a992' }))
+      S(M.stationRoof, boxGeo(depth + 1.0, 0.4, sec.len, { x: fx + depth / 2, y: bh + 0.35, z: sec.z }))
+      if (isHbf) S(M.stationRoof, boxGeo(depth * 0.55, 1.3, sec.len, { x: fx + depth / 2 + 1.0, y: bh + 1.1, z: sec.z }))
+      const a0 = Math.max(bStart, cs - st.sM), b0 = Math.min(buildingEnd, cs + CHUNK - st.sM)
+      for (let dsW = Math.ceil((a0 + 2) / 8) * 8; dsW < b0 - 2; dsW += 8) {
+        if (dsW < bStart + 4 || dsW > buildingEnd - 4) continue
+        const zw = Z(dsW)
+        const c = new THREE.Color(wallC)
+        // Erdgeschoss: Eingang/Laden, oben Fenster
+        G(M.stationGlass, planeGeo(isHbf ? 4.6 : 3.6, 2.6, { x: fx - 0.08, y: 2.15, z: zw, ry: -Math.PI / 2 }))
+        for (let fl = 1; fl <= (isHbf ? 2 : 1); fl++) {
+          G(M.stationGlass, planeGeo(2.8, 1.7, { x: fx - 0.08, y: 2.1 + fl * 3.0, z: zw, ry: -Math.PI / 2 }))
+        }
+        S(M.settlement, boxGeo(0.12, bh - 1.4, 0.5, { x: fx - 0.06, y: bh / 2 + 0.3, z: zw + 3.9, c: shade(wallC, 0.86) }))
+        void c
+      }
+      if (isHbf) {
+        // Dachgauben / Lichtkuppeln
+        for (let dsW = Math.ceil((a0 + 10) / 16) * 16; dsW < b0 - 6; dsW += 16) {
+          S(M.stationRoof, boxGeo(3.2, 0.5, 5.2, { x: fx + depth / 2, y: bh + 0.8, z: Z(dsW) }))
+          G(M.stationGlass, boxGeo(2.8, 0.06, 4.6, { x: fx + depth / 2, y: bh + 1.07, z: Z(dsW) }))
+        }
+      }
+    }
+    // Eingangsvordach
+    if (inChunk(titleDs, 8)) {
+      const z = Z(titleDs)
+      S(M.shedSteel, boxGeo(3.4, 0.16, 11, { x: 10.5, y: 3.75, z }))
+      G(M.shedGlass, boxGeo(3.6, 0.06, 11.2, { x: 10.5, y: 3.86, z }))
+      for (const dz of [-4.9, 4.9]) S(M.shedSteel, boxGeo(0.18, 3.15, 0.18, { x: 9.0, y: P.y + 1.58, z: z + dz }))
+      G(M.lampWarm, boxGeo(2.2, 0.04, 0.4, { x: 10.5, y: 3.64, z }))
+      S(M.stoneDark, boxGeo(0.24, 3.2, 4.8, { x: facadeX - 0.14, y: 1.85, z }))
+      G(M.stationGlass, planeGeo(4.2, 2.7, { x: facadeX - 0.28, y: 1.9, z, ry: -Math.PI / 2 }))
+    }
+    if (inChunk(titleDs, 12)) {
+      G(sm.title, planeGeo(titleW, Math.min(1.05, titleW * 0.055 + 0.16), { x: facadeX - 0.07, y: titleY, z: Z(titleDs), ry: -Math.PI / 2 }))
+    }
+  }
 
-      // Großer Bahnhofsname am Fries
-      const sTitle = -84
-      if (sTitle >= a + 7 && sTitle <= b - 7) {
-        glass.add(kit.mats.title, planeGeo(25, 1.24, { x: fx - 0.04, y: 11.72, z: zOf(sTitle), ry: -Math.PI / 2 }))
+  // ---------- Hängeschilder ----------
+  if (!halt) {
+    const step = metro ? 84 : 96
+    const y = metro ? 5.1 : (rank === 'hbf' ? 3.95 : 3.7)
+    for (let ds = 4; ds < pl - 6; ds += step) {
+      if (!inChunk(ds, 2.2)) continue
+      const z = Z(ds), x = 5.35
+      S(M.stationRoof, boxGeo(3.32, 0.8, 0.11, { x, y, z }))
+      for (const dx of [-1.25, 1.25]) {
+        const top = metro ? canopyY(x + dx) - 0.14 : (rank === 'hbf' ? 4.75 : 4.45)
+        S(M.shedSteel, rodGeo([x + dx, y + 0.4, z], [x + dx, Math.max(y + 0.45, top), z], 0.022, 4))
+      }
+      addDoubleFacedSign(glass, sm.hangingSign, 3.16, 0.68, x, y, z, 'z')
+    }
+  }
+
+  // ---------- Abfahrtstafeln ----------
+  {
+    const list = halt ? [38] : metro ? [26, Math.round(pl * 0.48), Math.round(pl * 0.82)] : [24, Math.round(pl * 0.58)]
+    for (const ds of list) {
+      if (!inChunk(ds, 2.4)) continue
+      const z = Z(ds)
+      if (halt) {
+        S(M.signPost, boxGeo(0.09, 2.6, 0.09, { x: 3.75, y: P.y + 1.3, z }))
+        S(M.stationRoof, boxGeo(1.5, 1.75, 0.09, { x: 3.75, y: 2.35, z }))
+        addDoubleFacedSign(glass, kit.mats.board, 1.36, 1.6, 3.75, 2.35, z, 'z')
+      } else {
+        const x = 6.25, y = metro ? 5.85 : 3.55, w = metro ? 2.75 : 2.2, h = metro ? 1.85 : 1.5
+        S(M.stationRoof, boxGeo(w + 0.14, h + 0.14, 0.16, { x, y, z }))
+        const top = metro ? canopyY(x) - 0.14 : (rank === 'hbf' ? 4.75 : 4.45)
+        for (const dx of [-w * 0.42, w * 0.42]) S(M.shedSteel, rodGeo([x + dx, y + h / 2, z], [x + dx, top, z], 0.03, 4))
+        addDoubleFacedSign(glass, kit.mats.board, w, h, x, y, z, 'z')
+      }
+    }
+  }
+
+  // ---------- Uhren ----------
+  {
+    const list = halt ? [52] : metro ? [8, 104, 200, 296, 392] : [10, Math.round(pl * 0.5)]
+    for (const ds of list) {
+      if (ds > platEnd - 8 || !inChunk(ds, 2)) continue
+      const z = Z(ds), x = halt ? 4.3 : (metro ? 4.85 : 4.5), y = halt ? 3.05 : (metro ? 5.25 : 4.05)
+      if (halt) {
+        S(M.signPost, boxGeo(0.08, 2.75, 0.08, { x, y: P.y + 1.35, z }))
+      } else {
+        S(M.stationRoof, new THREE.CylinderGeometry(0.56, 0.56, 0.16, 22).rotateX(Math.PI / 2).translate(x, y, z))
+        const top = metro ? canopyY(x) - 0.14 : (rank === 'hbf' ? 4.75 : 4.45)
+        S(M.shedSteel, rodGeo([x, y + 0.5, z], [x, top, z], 0.026, 4))
+      }
+      const face = new THREE.CircleGeometry(halt ? 0.4 : 0.5, 28)
+      G(kit.mats.clock, face.clone().rotateY(Math.PI).translate(x, y, z - 0.085))
+      G(kit.mats.clock, face.clone().translate(x, y, z + 0.085))
+    }
+  }
+
+  // ---------- Namensschilder auf Pfosten (beide Bahnsteige) ----------
+  {
+    const step = halt ? 62 : metro ? 92 : 84
+    for (const ds of halt ? [16, 118] : [Math.round(platStart + 12), Math.round(platEnd - 14)]) {
+      if (!inChunk(ds, 1.8)) continue
+      for (const side of [1, -1]) {
+        const x = side * 3.55, z = Z(ds), y = 3.12, w = 2.3, h = 0.7
+        S(M.signPost, boxGeo(0.09, 2.85, 0.09, { x: x + 0.05, y: P.y + 1.42, z }))
+        S(M.stationRoof, boxGeo(0.09, h + 0.08, w + 0.08, { x, y, z }))
+        addDoubleFacedSign(glass, sm.platformSign, w, h, x, y, z, 'x')
+      }
+    }
+    if (!halt) {
+      for (let ds = Math.round(platStart + 12 + step / 2); ds < platEnd - 12; ds += step) {
+        if (!inChunk(ds, 1.8)) continue
+        const z = Z(ds)
+        S(M.signPost, boxGeo(0.09, 2.85, 0.09, { x: 3.6, y: P.y + 1.42, z }))
+        S(M.stationRoof, boxGeo(0.09, 0.78, 2.38, { x: 3.55, y: 3.12, z }))
+        addDoubleFacedSign(glass, sm.platformSign, 2.3, 0.7, 3.55, 3.12, z, 'x')
+      }
+    }
+  }
+
+  // ---------- Bänke, Abfalleimer, Lampen ----------
+  {
+    const benchStep = halt ? 999 : metro ? 42 : 56
+    const benchEnd = halt ? 999 : (metro ? hallEnd - 6 : (rank === 'hbf' ? hallEnd - 10 : platEnd - 14))
+    for (let ds = metro ? 10 : 16; ds < benchEnd; ds += benchStep) {
+      if (!inChunk(ds, 2.2)) continue
+      const z = Z(ds), top = P.y, x = 7.35
+      S(M.benchWood, boxGeo(0.52, 0.075, 2.25, { x, y: top + 0.47, z }))
+      S(M.benchWood, boxGeo(0.08, 0.5, 2.25, { x: x + 0.31, y: top + 0.75, z, rz: -0.1 }))
+      for (const dz of [-0.9, 0.9]) {
+        S(M.benchMetal, boxGeo(0.48, 0.46, 0.07, { x, y: top + 0.23, z: z + dz }))
+        S(M.benchMetal, boxGeo(0.07, 0.54, 0.07, { x: x + 0.3, y: top + 0.7, z: z + dz }))
+      }
+      S(M.trashBin, new THREE.CylinderGeometry(0.23, 0.2, 0.82, 10).translate(x + 0.1, top + 0.41, z + 1.65))
+      if (metro || rank === 'hbf') {
+        // Bank auf dem linken Bahnsteig (versetzt)
+        const ds2 = ds + benchStep / 2
+        if (ds2 < benchEnd && inChunk(ds2, 2.2)) {
+          const z2 = Z(ds2), x2 = -7.35
+          S(M.benchWood, boxGeo(0.52, 0.075, 2.25, { x: x2, y: top + 0.47, z: z2 }))
+          S(M.benchWood, boxGeo(0.08, 0.5, 2.25, { x: x2 - 0.31, y: top + 0.75, z: z2, rz: 0.1 }))
+          for (const dz of [-0.9, 0.9]) S(M.benchMetal, boxGeo(0.48, 0.46, 0.07, { x: x2, y: top + 0.23, z: z2 + dz }))
+        }
+      }
+    }
+    if (halt) {
+      // Laternen am Haltepunkt
+      for (const ds of [10, 44, 82, 112, 148]) {
+        if (!inChunk(ds, 1)) continue
+        const z = Z(ds)
+        for (const side of [1, -1]) {
+          const x = side * 4.9
+          S(M.signPost, rodGeo([x, P.y, z], [x, 4.3, z], 0.055, 6))
+          S(M.signPost, boxGeo(0.75, 0.07, 0.2, { x: x - side * 0.3, y: 4.3, z }))
+          G(M.lampWarm, boxGeo(0.42, 0.05, 0.16, { x: x - side * 0.42, y: 4.25, z }))
+        }
       }
     }
   }
 
   solid.flush(group, { cast: true, receive: true, prefix: 'station' })
   glass.flush(group, { cast: false, receive: false, prefix: 'station-detail' })
+}
+
+function shade(hex, f) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return hex
+  const n = parseInt(m[1], 16)
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v * f))).toString(16).padStart(2, '0')
+  return '#' + c((n >> 16) & 255) + c((n >> 8) & 255) + c(n & 255)
 }

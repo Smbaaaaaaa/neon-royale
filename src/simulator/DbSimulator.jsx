@@ -6,6 +6,7 @@ import { createTrainWorld } from '../sim3d/TrainWorld.js'
 import {
   createPhysicsState, stepPhysics, gradientAt, formatGradient, formatPhysicsDistance,
 } from './physics.js'
+import { getRoutePlan } from '../sim3d/world/plan.js'
 import SetupModal, { PauseOverlay, ArrivalOverlay } from './SetupModal.jsx'
 import { IconChevron, IconCamera, IconVolume, IconVolumeOff, IconExpand, IconPause, IconPlay, IconPlan, IconClock } from './Icons.jsx'
 
@@ -46,8 +47,15 @@ function curveTarget(worldMeters, seed) {
 function getNextStop(route, routePos, mode) {
   const st = route.stations
   for (let i = 0; i < st.length; i++) if (st[i].km > routePos + 0.02) return { next: st[i], dist: st[i].km - routePos, index: i }
-  if (mode === 'free') return { next: st[0], dist: route.lengthKm - routePos + st[0].km, index: 0, wrapped: true }
-  return { next: st[st.length - 1], dist: 0, index: st.length - 1 }
+  // Jede Strecke endet am Zielbahnhof (keine künstliche Runde mehr).
+  return { next: st[st.length - 1], dist: Math.max(0, st[st.length - 1].km - routePos), index: st.length - 1 }
+}
+function regionLabelAt(route, routePos) {
+  try {
+    const plan = getRoutePlan(route.id)
+    const s = plan.align.leadIn + Math.max(0, Math.min(route.lengthKm, routePos)) * 1000
+    return plan.profileAt(s).label || ''
+  } catch { return '' }
 }
 const STATUS = { doors: 'Türen offen', brake: 'Bremsvorgang', power: 'Beschleunigt', record: 'Rekordtempo', drive: 'Fahrt', idle: 'Bereit' }
 
@@ -87,7 +95,7 @@ function buildHud(sim) {
     elapsedText: elapsedString(sim.elapsed), throttle: sim.lastInput === 'power', brakeActive: sim.lastInput === 'brake',
     gradientText: sim.gradientText || formatGradient(0), brakingDistanceText: sim.brakingDistanceText || '—',
     gradientPermille: sim.gradientPermille || 0,
-    mode, supersonicFree,
+    mode, supersonicFree, regionLabel: regionLabelAt(route, sim.routePos),
   }
 }
 
@@ -98,6 +106,7 @@ function previewHud(train, route, mode) {
     nextName: info.next.name, nextLabel: 'Nächster Halt', nextDistText: formatDist(info.dist), nextSub: info.next.platform,
     nextIdx: info.index, progress: 0, clock: '08:12', etaNext: 'Ankunft 08:12', elapsedText: '0,0 s', throttle: false, brakeActive: false,
     gradientText: formatGradient(0), brakingDistanceText: '—', gradientPermille: 0, mode, supersonicFree: false,
+    regionLabel: regionLabelAt(route, 0),
   }
 }
 
@@ -162,7 +171,7 @@ export default function DbSimulator() {
     if (!sim || v.stage !== 'driving' || v.picker) return
     sim.mode = sim.mode === 'free' ? 'plan' : 'free'
     updateView({ hud: buildHud(sim) })
-    showToast(sim.mode === 'free' ? 'Freie Fahrt aktiviert – endlos durch Deutschland.' : 'Fahrplan aktiviert – weiter bis zum Zielbahnhof.')
+    showToast(sim.mode === 'free' ? 'Freie Fahrt aktiviert – ohne Halt bis ans Streckenende.' : 'Fahrplan aktiviert – weiter bis zum Zielbahnhof.')
   }
   const cycleCamera = () => {
     const v0 = viewRef.current
@@ -282,7 +291,10 @@ export default function DbSimulator() {
       if (sim.speed > sim.topSpeed) sim.topSpeed = sim.speed
       // Zeitraffer: nur Streckenfortschritt und Simulationsuhr, nicht die Physik.
       const dkm = sim.speed / 3600 * train.timeScale * dt
-      if (mode === 'free') {
+      // Nur der ICE Spezial umrundet im Rekordmodus die Strecke endlos; alle anderen
+      // Züge enden am Zielbahnhof (die Strecke ist keine künstliche Runde mehr).
+      const endless = train.special && mode === 'free'
+      if (endless) {
         sim.routePos = (sim.routePos + dkm) % route.lengthKm; sim.totalDistance += dkm
       } else {
         const remain = route.lengthKm - sim.routePos, stepKm = Math.min(remain, dkm)
@@ -410,6 +422,7 @@ export default function DbSimulator() {
               <div className="dbs-plan">
                 <div className="dbs-plan-top"><span><IconPlan /> FAHRPLAN</span><b>{hud.etaNext}</b></div>
                 <div className="dbs-plan-main"><span>{hud.mode === 'free' ? 'Freie Fahrt' : route.to}</span><small>{hud.supersonicFree ? 'ohne Ziel' : `${hud.nextName} · ${hud.nextDistText}`}</small></div>
+                {hud.regionLabel ? <div className="dbs-plan-region"><i />{hud.regionLabel}</div> : null}
               </div>
             </div>
           </header>

@@ -46,7 +46,7 @@ export default function SetupModal({ sel, train, route, onChange, onStart, onClo
               <div className="dbs-route-list" role="radiogroup" aria-label="Strecke wählen">
                 {ROUTES.map(r => (
                   <button key={r.id} role="radio" aria-checked={sel.routeId === r.id} className="dbs-route-opt" onClick={() => onChange({ routeId: r.id })}>
-                    <span className="dbs-route-main"><b>{r.name}</b><small>{r.region} · {fmt(r.lengthKm)} km · {r.stations.length} Halte</small></span>
+                    <span className="dbs-route-main"><b>{r.name}</b><small>{r.region} · {fmt(Math.round(r.lengthKm))} km im Spiel · {r.stations.length} Halte</small></span>
                     <span className="dbs-route-line">{r.line}</span>
                     <IconArrow />
                   </button>
@@ -57,10 +57,10 @@ export default function SetupModal({ sel, train, route, onChange, onStart, onClo
               <div className="dbs-label"><span>03</span> Fahrtmodus</div>
               <div className="dbs-mode" role="group" aria-label="Fahrtmodus">
                 <button aria-pressed={sel.mode === 'plan'} onClick={() => onChange({ mode: 'plan' })}><b>Fahrplan</b><small>Bis zum Zielbahnhof</small></button>
-                <button aria-pressed={sel.mode === 'free'} onClick={() => onChange({ mode: 'free' })}><b>Freie Fahrt</b><small>Endlos durch Deutschland</small></button>
+                <button aria-pressed={sel.mode === 'free'} onClick={() => onChange({ mode: 'free' })}><b>Freie Fahrt</b><small>Ohne Halt bis ans Streckenende</small></button>
               </div>
               {train.special && (
-                <p className="dbs-hint">{sel.mode === 'free' ? 'Rekordmodus: endlos mit 1.000.000 km/h durch Deutschland.' : 'Achtung: Das Ziel ist in wenigen Sekunden erreicht.'}</p>
+                <p className="dbs-hint">{sel.mode === 'free' ? 'Rekordmodus: mit 1.000.000 km/h über die ganze Strecke.' : 'Achtung: Das Ziel ist in wenigen Sekunden erreicht.'}</p>
               )}
             </section>
             <div className="dbs-picker-tip" aria-hidden="true"><span><kbd>W</kbd>Fahren</span><span><kbd>S</kbd>Bremsen</span><span><kbd>T</kbd>Türen</span><span><kbd>G</kbd>Freie Fahrt</span><span><kbd>C</kbd>Kamera</span></div>
@@ -71,8 +71,8 @@ export default function SetupModal({ sel, train, route, onChange, onStart, onClo
           </div>
           <aside className="dbs-preview">
             <div className="dbs-map-head">
-              <span className="dbs-map-title"><i /> Streckennetz Deutschland</span>
-              <span className="dbs-map-chips"><span>{fmt(route.lengthKm)} km</span><span>{route.stations.length} Halte</span><span>ab 08:12</span></span>
+              <span className="dbs-map-title"><i /> Streckennetz Deutschland · 1:10</span>
+              <span className="dbs-map-chips"><span>{fmt(Math.round(route.lengthKm))} km im Spiel</span><span>real ca. {fmt(route.realKm)} km</span><span>{route.stations.length} Halte</span></span>
             </div>
             <div className="dbs-map-wrap"><GermanyMap route={route} /></div>
             <div className={`dbs-detail ${train.special ? 'is-special' : ''}`}>

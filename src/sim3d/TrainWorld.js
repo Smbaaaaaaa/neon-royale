@@ -20,8 +20,7 @@ const clockOf = (sec) => {
 function nextStopFor(route, routePos, mode) {
   const st = route.stations
   for (let i = 0; i < st.length; i++) if (st[i].km > routePos + 0.02) return { next: st[i], dist: st[i].km - routePos, index: i }
-  if (mode === 'free') return { next: st[0], dist: route.lengthKm - routePos + st[0].km, index: 0 }
-  return { next: st[st.length - 1], dist: 0, index: st.length - 1 }
+  return { next: st[st.length - 1], dist: Math.max(0, st[st.length - 1].km - routePos), index: st.length - 1 }
 }
 
 /**
@@ -41,7 +40,7 @@ export function createTrainWorld(canvas) {
   renderer.setClearColor('#cbd8de')
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(CAMERA.outside.fov, 16 / 9, 0.12, 6500)
+  const camera = new THREE.PerspectiveCamera(CAMERA.outside.fov, 16 / 9, 0.2, 24000)
   scene.add(camera)
 
   const M = createSharedMaterials(renderer)
@@ -100,8 +99,9 @@ export function createTrainWorld(canvas) {
   let lastRaw = 0, emaDt = 1 / 60, lastAdapt = 0
   let frames = 0
   let shadowT = -1, shadowS = -1e9, shadowCam = ''
+  let lastEnvT = -10, lastEnvKey = ''
   let disposed = false
-  const debug = { worldS: 0, camMode: 'outside', chunks: 0, quality: 1, frames: 0, worldSpeed: 0 }
+  const debug = { worldS: 0, camMode: 'outside', chunks: 0, quality: 1, frames: 0, worldSpeed: 0, region: '' }
 
   // ---------- Orbit-Steuerung (nur Außenansicht) ----------
   const onPointerDown = (e) => {
@@ -168,7 +168,7 @@ export function createTrainWorld(canvas) {
   }
 
   function resetJourney(st, nowSec) {
-    worldS = 0
+    worldS = streamer.align ? streamer.align.leadIn : 0
     orbit = { yaw: 0, elev: 0, zoom: 1 }
     // Starttürstellung: im Auswahlbild offen, beim Fahrstart gemäß Simulation
     const target = st.stage === 'setup' ? 1 : (st.doorsOpen ? 1 : 0)
@@ -286,7 +286,7 @@ export function createTrainWorld(canvas) {
     const routeChanged = !curRoute || curRoute.id !== route.id
     if (routeChanged) {
       curRoute = route; curThemeName = themeName
-      env.applyTheme(WORLD_THEMES[themeName])
+      lastEnvKey = ''; lastEnvT = -10
     }
     ensureTrain(train)
     if (curTrainRouteId !== route.id) {
@@ -318,14 +318,27 @@ export function createTrainWorld(canvas) {
     // Live-Picker über einer Fahrt friert auch die Umweltanimation ein (Wolken, Rotoren, Türen).
     const frozenScene = !isShowcase && !!st.picker
     if (!frozenScene) animSec += dt
+    // Position auf der echten Streckenachse: bei normalen Zügen entspricht die Bogenlänge
+    // direkt der Fahrstrecke (1:10-Maßstab, 1 km im Spiel = 1000 m). Der ICE Spezial
+    // behält seine eigene, gedeckelte Visuellfahrt.
+    const align = streamer.align
     let visSpeed = 0
-    if (driving) {
-      visSpeed = special
-        ? Math.pow(ratio, 1.25) * 250
-        : ratio * Math.min(92, 52 + maxSpeed * 0.14)
-      worldS += visSpeed * dt
+    if (align) {
+      if (special) {
+        if (driving) {
+          visSpeed = Math.pow(ratio, 1.25) * 250
+          worldS = Math.min(align.totalLen - 30, worldS + visSpeed * dt)
+        }
+      } else if (isShowcase) {
+        worldS = align.leadIn
+      } else {
+        const prevS = worldS
+        worldS = clamp(align.leadIn + (st.routePos || 0) * 1000, 20, align.totalLen - 30)
+        if (driving) visSpeed = Math.max(0, worldS - prevS) / Math.max(0.001, dt)
+      }
     }
     streamer.update(worldS, animSec, frozenScene ? 0 : dtSmooth)
+    const curProfile = streamer.profileAt(worldS + 40)
 
     // Zug platzieren: jeder Wagen folgt einzeln der Trasse
     const pose = streamer.poseAt(worldS)
@@ -348,9 +361,15 @@ export function createTrainWorld(canvas) {
     trainView.update(frozenScene ? 0 : dtSmooth, eye, animSec)
     trainView.setSpecialFx(fx)
 
-    // Licht, Schatten, Himmel
+    // Licht, Schatten, Himmel – folgen der Landschaftsregion an der Zugposition
     const fwd = { x: Math.sin(pose.h), y: 0, z: -Math.cos(pose.h) }
     const focus = new THREE.Vector3(pose.x + fwd.x * 6, 2.2, pose.z + fwd.z * 6)
+    if (curProfile && (nowSec - lastEnvT > 0.2 || frames < 2)) {
+      lastEnvT = nowSec
+      const envKey = curProfile._blend ? `${curProfile._blend[0]}|${curProfile._blend[1]}` : (curProfile.label || '')
+      if (envKey !== lastEnvKey) { lastEnvKey = envKey; env.applyProfile(curProfile, envKey) }
+      else env.applyProfile(curProfile, '')
+    }
     env.update(camera, focus, new THREE.Vector3(fwd.x, 0, fwd.z), animSec)
 
     // Geschwindigkeitsstreifen
@@ -374,7 +393,7 @@ export function createTrainWorld(canvas) {
     }
     debug.worldS = worldS; debug.camMode = camMode; debug.chunks = streamer.chunks.size
     debug.quality = quality; debug.worldSpeed = visSpeed; debug.journey = journeyKey
-    debug.ratio = ratio
+    debug.ratio = ratio; debug.region = curProfile?.label || ''
   }
 
   function dispose() {
@@ -398,11 +417,17 @@ export function createTrainWorld(canvas) {
   const api = {
     render: renderFrame,
     dispose,
-    getDebug: () => ({ ...debug, trainId: currentTrainId, routeId: curRoute?.id, camMode, fov: camera.fov, aspect: camera.aspect, quality, worldS, doors: doorsVal, chunks: streamer.chunks.size, viewport: [cssW, cssH] }),
+    getDebug: () => ({
+      ...debug, trainId: currentTrainId, routeId: curRoute?.id, camMode, fov: camera.fov, aspect: camera.aspect, quality,
+      worldS, doors: doorsVal, chunks: streamer.chunks.size, viewport: [cssW, cssH],
+      region: streamer.plan ? streamer.profileAt(worldS + 40)?.label : '',
+      totalM: streamer.align?.totalLen || 0, nChunks: streamer.align?.nChunks || 0,
+      leadIn: streamer.align?.leadIn || 0,
+    }),
     resetOrbit: () => { orbit = { yaw: 0, elev: 0, zoom: 1 } },
   }
   if (import.meta.env?.DEV) {
-    window.__trainWorld3d = { api, scene, camera, renderer, streamer, env, M, THREE, get trainView() { return trainView } }
+    window.__trainWorld3d = { api, scene, camera, renderer, streamer, env, M, THREE, get plan() { return streamer.plan }, get trainView() { return trainView } }
   }
   return api
 }

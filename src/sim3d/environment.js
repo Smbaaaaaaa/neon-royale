@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { RENDER, sunDirection } from './config.js'
-import { clamp, hash, lerp } from './geometry.js'
+import { RENDER } from './config.js'
+import { hash, mixHex } from './world/noise.js'
 
 // ---------- Himmel (Shader) ----------
 const SKY_VERT = /* glsl */`
@@ -33,10 +33,8 @@ void main() {
   float t = clamp(h * 1.35, 0.0, 1.0);
   vec3 col = mix(horizonColor, topColor, pow(t, 0.62));
   col = mix(col, groundColor, smoothstep(0.005, -0.22, h));
-  // Sonne
   float sd = max(dot(d, normalize(sunDir)), 0.0);
   col += sunColor * (pow(sd, 1200.0) * 3.0 + pow(sd, 48.0) * 0.22 + pow(sd, 5.0) * 0.10);
-  // Wolken als weiche Schicht über dem Horizont
   if (d.y > 0.0) {
     vec2 uv = d.xz / (d.y + 0.24) * 0.85 + vec2(time * 0.005, time * 0.0016);
     float n = fbm(uv * 1.45);
@@ -48,7 +46,6 @@ void main() {
     float cloud = c1 * horizonFade;
     vec3 cCol = mix(cloudShade, cloudColor, clamp(c2 * 0.75 + (1.0 - horizonFade) * 0.2 + pow(max(dot(d, normalize(sunDir)), 0.0), 3.0) * 0.35, 0.0, 1.0));
     col = mix(col, cCol, cloud * 0.88);
-    // zarter Dunst am Horizont
     col = mix(col, horizonColor, (1.0 - smoothstep(0.0, 0.12, d.y)) * 0.30);
   }
   gl_FragColor = vec4(col, 1.0);
@@ -72,91 +69,28 @@ export function createSky() {
     uniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
     side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false, toneMapped: true,
   })
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(4200, 40, 20), mat)
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(9000, 36, 18), mat)
   mesh.renderOrder = -4
   mesh.frustumCulled = false
   return mesh
 }
 
-export function applySkyTheme(sky, theme) {
-  const u = sky.material.uniforms
-  u.topColor.value.set(theme.skyTop)
-  u.horizonColor.value.set(theme.skyHorizon)
-  u.groundColor.value.set(theme.skyGround)
-  u.sunColor.value.set(theme.sunColor)
-  u.cloudColor.value.set(theme.cloudColor)
-  u.cloudShade.value.set(theme.cloudShade)
-  u.cloudAmount.value = theme.cloudAmount
-  const sd = sunDirection(theme); u.sunDir.value.set(sd.x, sd.y, sd.z)
-}
-
-// ---------- Fernhorizont (Bergketten / Hügel) ----------
-function ridgeProfile(angle, seed, alpine) {
-  // Periodische Überlagerung, damit der Ring am Nahtpunkt geschlossen bleibt.
-  let v = 0.5 + 0.25 * Math.sin(angle * 3 + seed) + 0.16 * Math.sin(angle * 7 + seed * 2.1) + 0.09 * Math.sin(angle * 13 + seed * 0.7)
-  if (alpine) {
-    const jag = Math.pow(Math.abs(Math.sin(angle * 11 + seed * 1.3)), 0.7)
-    v = 0.26 + 0.46 * jag + 0.22 * Math.pow(Math.abs(Math.sin(angle * 4.3 + seed * 2.4)), 1.6) + 0.10 * Math.sin(angle * 19 + seed)
-  }
-  return clamp(v, 0.08, 1.0)
-}
-function colorMixHex(a, b, t) {
-  const ca = new THREE.Color(a), cb = new THREE.Color(b)
-  return ca.lerp(cb, t)
-}
-
-function buildHorizonLayer(cfg, theme, seed, far) {
-  const segs = 220, radius = cfg.radius
-  const positions = [], colors = [], indices = []
-  const snowCol = new THREE.Color('#f1f5f8')
-  for (let i = 0; i <= segs; i++) {
-    const a = (i / segs) * Math.PI * 2
-    const n = ridgeProfile(a, seed, theme.label?.includes('Alpen') || theme.horizon[0]?.snow > 0)
-    const top = cfg.amp * (0.28 + 0.72 * n)
-    const bottom = -constantBase(theme)
-    const x = Math.sin(a) * radius, z = Math.cos(a) * radius
-    positions.push(x, bottom, z, x, top, z)
-    const haze = far ? 0.56 : 0.40
-    const base = colorMixHex(cfg.base, theme.skyHorizon, haze)
-    let peak = colorMixHex(cfg.peak, theme.skyHorizon, haze * 0.78)
-    if (cfg.snow > 0) {
-      const sAmt = clamp((n - cfg.snow) / (1 - cfg.snow), 0, 1)
-      peak = peak.lerp(snowCol, sAmt * 0.86)
-    }
-    colors.push(base.r, base.g, base.b, peak.r, peak.g, peak.b)
-    if (i < segs) {
-      const a0 = i * 2, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3
-      // Innenansicht des Rings
-      indices.push(a0, a1, b0, b0, a1, b1)
-    }
-  }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-  g.setIndex(indices)
-  const m = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
-  const mesh = new THREE.Mesh(g, m)
-  mesh.frustumCulled = false
-  mesh.renderOrder = far ? -3 : -2
-  return mesh
-}
-function constantBase() { return 90 }
-
 // ---------- Umgebungs-Reflexion (PMREM aus Äquirect-Bild) ----------
-function makeEnvCanvas(theme) {
+function makeEnvCanvas(P) {
+  const S = P.sky
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512
   const ctx = c.getContext('2d')
   const g = ctx.createLinearGradient(0, 0, 0, 512)
-  g.addColorStop(0, theme.skyTop); g.addColorStop(0.46, theme.skyHorizon); g.addColorStop(0.52, theme.skyHorizon); g.addColorStop(0.56, '#9b9d86'); g.addColorStop(1, '#4d5642')
+  g.addColorStop(0, S.top); g.addColorStop(0.46, S.horizon); g.addColorStop(0.52, S.horizon); g.addColorStop(0.56, '#9b9d86'); g.addColorStop(1, '#4d5642')
   ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 512)
-  const sd = sunDirection(theme)
+  const ce = Math.cos(S.sunEl)
+  const sd = { x: Math.sin(S.sunAz) * ce, y: Math.sin(S.sunEl), z: Math.cos(S.sunAz) * ce }
   const a = Math.atan2(sd.x, sd.z)
   const u = ((a / (Math.PI * 2)) + 0.5) * 1024
-  const v = clamp(0.5 - (sd.y / Math.PI) * 1.0, 0.06, 0.5) * 512
+  const v = Math.max(0.06, Math.min(0.5, 0.5 - (sd.y / Math.PI))) * 512
   const rg = ctx.createRadialGradient(u, v, 4, u, v, 170)
   rg.addColorStop(0, 'rgba(255,250,235,1)'); rg.addColorStop(0.08, 'rgba(255,245,220,0.9)'); rg.addColorStop(0.3, 'rgba(255,240,215,0.25)'); rg.addColorStop(1, 'rgba(255,240,215,0)')
   ctx.fillStyle = rg; ctx.fillRect(0, 0, 1024, 512)
-  // weiche Wolkenbänder für realistische Reflexe auf Glas und Lack
   ctx.fillStyle = 'rgba(255,255,255,0.18)'
   for (let i = 0; i < 9; i++) {
     const x = hash(i * 3.1) * 1024, y = 80 + hash(i * 5.7) * 130, w = 130 + hash(i) * 160
@@ -165,7 +99,7 @@ function makeEnvCanvas(theme) {
   return c
 }
 
-// ---------- Gesamtes Umgebungs-System ----------
+// ---------- Gesamtes Umgebungs-System (folgt der Landschaftsregion) ----------
 export function createEnvironment(renderer, scene, { shadowSize = 2048 } = {}) {
   const pmrem = new THREE.PMREMGenerator(renderer)
   const sky = createSky()
@@ -191,59 +125,75 @@ export function createEnvironment(renderer, scene, { shadowSize = 2048 } = {}) {
   scene.add(sun)
   scene.add(sun.target)
 
-  let horizonFar = null, horizonNear = null
+  // Große Bodenfläche als Horizont-Übergang (folgt der Kamera, verschmilzt im Nebel)
+  const groundDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(13000, 40),
+    new THREE.MeshBasicMaterial({ color: '#7f916a', fog: true }),
+  )
+  groundDisc.rotation.x = -Math.PI / 2
+  // Unterhalb des Wasserspiegels (-1,66 m), damit Flüsse und Seen sichtbar bleiben
+  groundDisc.position.y = -1.98
+  groundDisc.renderOrder = -2
+  groundDisc.frustumCulled = false
+  scene.add(groundDisc)
+
   let envRT = null
+  let lastEnvKey = ''
   const sunVec = new THREE.Vector3()
-  let currentTheme = null
+  let currentProfile = null
 
-  function applyTheme(theme) {
-    currentTheme = theme
-    applySkyTheme(sky, theme)
-    fog.color.set(theme.fog); fog.near = RENDER.fogNear; fog.far = RENDER.fogFar
-    hemi.color.set(theme.hemiSky); hemi.groundColor.set(theme.hemiGround); hemi.intensity = theme.hemiIntensity
-    sun.color.set(theme.sunLight); sun.intensity = theme.sunIntensity
-    const sd = sunDirection(theme); sunVec.set(sd.x, sd.y, sd.z).normalize()
-
-    if (horizonFar) { scene.remove(horizonFar); horizonFar.geometry.dispose(); horizonFar.material.dispose() }
-    if (horizonNear) { scene.remove(horizonNear); horizonNear.geometry.dispose(); horizonNear.material.dispose() }
-    const layers = theme.horizon || []
-    horizonNear = layers[0] ? buildHorizonLayer(layers[0], theme, 1.7, false) : null
-    horizonFar = layers[1] ? buildHorizonLayer(layers[1], theme, 4.3, true) : null
-    if (horizonFar) scene.add(horizonFar)
-    if (horizonNear) scene.add(horizonNear)
-
-    if (envRT) { envRT.dispose(); envRT = null }
-    const tex = new THREE.CanvasTexture(makeEnvCanvas(theme))
-    tex.mapping = THREE.EquirectangularReflectionMapping
-    tex.colorSpace = THREE.SRGBColorSpace
-    envRT = pmrem.fromEquirectangular(tex)
-    tex.dispose()
-    scene.environment = envRT.texture
-    scene.environmentIntensity = 0.72
-    renderer.toneMappingExposure = theme.exposure
+  /** Übernimmt Himmel, Nebel, Licht und Bodenfarbe einer Landschaftsregion. */
+  function applyProfile(P, envKey = '') {
+    if (!P) return
+    const S = P.sky
+    currentProfile = P
+    const u = sky.material.uniforms
+    u.topColor.value.set(S.top); u.horizonColor.value.set(S.horizon); u.groundColor.value.set(S.ground)
+    u.sunColor.value.set(S.sunColor); u.cloudColor.value.set(S.cloudColor); u.cloudShade.value.set(S.cloudShade)
+    u.cloudAmount.value = S.cloudAmount
+    const ce = Math.cos(S.sunEl)
+    sunVec.set(Math.sin(S.sunAz) * ce, Math.sin(S.sunEl), Math.cos(S.sunAz) * ce).normalize()
+    u.sunDir.value.copy(sunVec)
+    fog.color.set(S.fog)
+    fog.near = P.fogNear ?? RENDER.fogNear
+    fog.far = P.fogFar ?? RENDER.fogFar
+    hemi.color.set(S.hemiSky); hemi.groundColor.set(S.hemiGround); hemi.intensity = S.hemiIntensity
+    sun.color.set(S.sunLight); sun.intensity = S.sunIntensity
+    renderer.toneMappingExposure = S.exposure
+    groundDisc.material.color.set(mixHex(P.grass?.[0] || '#6f8a55', S.horizon, 0.3))
+    if (envKey && envKey !== lastEnvKey) {
+      lastEnvKey = envKey
+      if (envRT) { envRT.dispose(); envRT = null }
+      const tex = new THREE.CanvasTexture(makeEnvCanvas(P))
+      tex.mapping = THREE.EquirectangularReflectionMapping
+      tex.colorSpace = THREE.SRGBColorSpace
+      envRT = pmrem.fromEquirectangular(tex)
+      tex.dispose()
+      scene.environment = envRT.texture
+      scene.environmentIntensity = 0.72
+    }
   }
 
   function update(camera, focus, forward, time) {
     sky.position.copy(camera.position)
     sky.material.uniforms.time.value = time
-    if (horizonFar) horizonFar.position.set(camera.position.x, 0, camera.position.z)
-    if (horizonNear) horizonNear.position.set(camera.position.x, 0, camera.position.z)
+    groundDisc.position.x = camera.position.x
+    groundDisc.position.z = camera.position.z
     sun.position.copy(focus).addScaledVector(sunVec, 150)
     sun.target.position.copy(focus).addScaledVector(forward, 6)
     sun.target.updateMatrixWorld()
   }
 
   function dispose() {
-    if (horizonFar) { horizonFar.geometry.dispose(); horizonFar.material.dispose() }
-    if (horizonNear) { horizonNear.geometry.dispose(); horizonNear.material.dispose() }
     if (envRT) envRT.dispose()
     sky.geometry.dispose(); sky.material.dispose()
+    groundDisc.geometry.dispose(); groundDisc.material.dispose()
     pmrem.dispose()
   }
 
   return {
-    sky, sun, hemi, fog, applyTheme, update, dispose,
-    get theme() { return currentTheme },
+    sky, sun, hemi, fog, applyProfile, update, dispose,
+    get theme() { return currentProfile },
     get sunDir() { return sunVec },
   }
 }
