@@ -375,3 +375,5 @@ Geprüft mit Screenshots (`qa/alpen-*.png`, nicht im Repository) und Debug-Hooks
    getrennt von den eigenen Daten.
 5. **Ausbau der Städte und Bahnhöfe:** mehr Details (Straßenraster, Kreuzungen, Passagiere,
    Zugzielanzeiger), Steuerung im Führerstand.
+6. **Deutschlandweites Netz:** Planungskonzept für fünf Hauptkorridore, zentrale
+   Streckendatenbank und schrittweise Umsetzung in [NETZPLANUNG.md](NETZPLANUNG.md).

@@ -24,6 +24,8 @@ gebaut mit `npm run build` oder `npm run build:single`, erreichbar unter `/db-si
 Die Datei enthält keine externen Skript- oder Stilressourcen; getestet ist der Aufruf über
 die Vorschau-URL, ein direkter `file://`-Doppelklick ist nicht automatisiert geprüft.
 Stand, Grenzen und nächste Schritte: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
+Planung für das deutschlandweite Netz mit fünf Hauptkorridoren und zentraler
+Streckendatenbank: [docs/NETZPLANUNG.md](docs/NETZPLANUNG.md).
 
 ## Supabase (Schritt 1)
 1. supabase/schema.sql im Supabase SQL Editor ausführen.
