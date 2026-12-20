@@ -54,6 +54,9 @@ function regionLabelAt(route, routePos) {
   try {
     const plan = getRoutePlan(route.id)
     const s = plan.align.leadIn + Math.max(0, Math.min(route.lengthKm, routePos)) * 1000
+    // Tunnelname bereits während der weichen Ein- und Ausblendung zeigen (wie die Kamera)
+    const tunnel = plan.tunnelAt(s, 28)
+    if (tunnel) return tunnel.name
     return plan.profileAt(s).label || ''
   } catch { return '' }
 }
@@ -88,13 +91,14 @@ function buildHud(sim) {
   else if (sim.speed > 0.5) statusKey = 'drive'
   else statusKey = 'idle'
   const etaSec = sim.simSeconds + (distKm / Math.max(20, train.maxSpeed)) * 3600
+  const heightM = route.elevation ? route.elevation.heightAtKm(progress * route.lengthKm) : 0
   return {
     speedText: fmt(Math.round(sim.speed)), topSpeedText: fmt(Math.round(sim.topSpeed)), topSpeed: sim.topSpeed, ratio,
     doorsOpen: sim.doorsOpen, statusKey, status: STATUS[statusKey], nextName, nextLabel, nextDistText, nextSub, nextIdx,
     progress, clock: clockString(sim.simSeconds), etaNext: supersonicFree ? 'ohne Ende' : `Ankunft ${clockString(etaSec)}`,
     elapsedText: elapsedString(sim.elapsed), throttle: sim.lastInput === 'power', brakeActive: sim.lastInput === 'brake',
     gradientText: sim.gradientText || formatGradient(0), brakingDistanceText: sim.brakingDistanceText || '—',
-    gradientPermille: sim.gradientPermille || 0,
+    gradientPermille: sim.gradientPermille || 0, heightText: `${Math.round(heightM)} m`,
     mode, supersonicFree, regionLabel: regionLabelAt(route, sim.routePos),
   }
 }
@@ -105,7 +109,7 @@ function previewHud(train, route, mode) {
     speedText: '0', topSpeedText: '0', topSpeed: 0, ratio: 0, doorsOpen: true, statusKey: 'doors', status: STATUS.doors,
     nextName: info.next.name, nextLabel: 'Nächster Halt', nextDistText: formatDist(info.dist), nextSub: info.next.platform,
     nextIdx: info.index, progress: 0, clock: '08:12', etaNext: 'Ankunft 08:12', elapsedText: '0,0 s', throttle: false, brakeActive: false,
-    gradientText: formatGradient(0), brakingDistanceText: '—', gradientPermille: 0, mode, supersonicFree: false,
+    gradientText: formatGradient(0), brakingDistanceText: '—', gradientPermille: 0, heightText: '0 m', mode, supersonicFree: false,
     regionLabel: regionLabelAt(route, 0),
   }
 }
@@ -388,6 +392,11 @@ export default function DbSimulator() {
   const hasStarted = view.stage !== 'setup'
   const showHud = hasStarted && !view.picker
   const special = !!train.special
+  // Höhenprofil der aktuellen Strecke für die Fahrtenanzeige
+  const elev = route.elevation
+  const profLine = elev ? elev.samples.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ') : ''
+  const profArea = elev ? `${profLine} L ${elev.samples[elev.samples.length - 1].x.toFixed(2)} 38 L ${elev.samples[0].x.toFixed(2)} 38 Z` : ''
+  const profPos = elev ? elev.pointAtKm(hud.progress * route.lengthKm) : null
 
   return (
     <div ref={rootRef} className={`dbs stage-${view.stage} ${special ? 'is-special' : ''} cam-${view.camera}`} style={{ '--warp': hud.ratio, '--ratio': hud.ratio }}>
@@ -435,19 +444,36 @@ export default function DbSimulator() {
               </div>
               <div className="dbs-gauge" aria-hidden="true">{Array.from({ length: 34 }, (_, i) => <i key={i} className={i / 33 <= hud.ratio ? 'on' : ''} />)}</div>
               <div className={`dbs-status is-${hud.statusKey}`}><i />{hud.status}</div>
-              <div className="dbs-phys" title="Fahrphysik: aktuelle Neigung und Bremsweg aus der jetzigen Geschwindigkeit">
-                <span>Neigung <b>{hud.gradientText}</b></span><span>Bremsweg <b>{hud.brakingDistanceText}</b></span>
+              <div className="dbs-phys" title="Fahrphysik: aktuelle Neigung, Spielhöhe über dem Startbahnhof und Bremsweg aus der jetzigen Geschwindigkeit">
+                <span>Neigung <b>{hud.gradientText}</b></span><span>Höhe <b>{hud.heightText}</b></span><span>Bremsweg <b>{hud.brakingDistanceText}</b></span>
               </div>
             </section>
             <section className="dbs-next" aria-label="Nächster Halt">
               <div className="dbs-next-head"><small>{hud.nextLabel}</small><b>{hud.nextDistText}</b></div>
               <div className="dbs-next-name">{hud.nextName}{hud.nextSub && <i>{hud.nextSub}</i>}</div>
-              <div className="dbs-strip" aria-hidden="true">
-                <span className="dbs-strip-fill" style={{ width: `${hud.progress * 100}%` }} />
-                {route.stations.map((st, i) => <i key={i} className={`dbs-stop ${st.km / route.lengthKm <= hud.progress + 0.002 ? 'passed' : ''} ${i === hud.nextIdx ? 'next' : ''}`} style={{ left: `calc(1.5% + ${st.km / route.lengthKm * 97}%)` }} />)}
-                <span className="dbs-marker" style={{ left: `calc(1.5% + ${hud.progress * 97}%)` }}><i /><i /></span>
-              </div>
-              <div className="dbs-strip-labels"><span>{route.fromShort}</span><b>{hud.nextName}</b><span>{route.toShort}</span></div>
+              {elev && (
+                <div className="dbs-profile" aria-hidden="true">
+                  <svg viewBox="0 0 100 40" preserveAspectRatio="none">
+                    <defs>
+                      <linearGradient id="dbsProfFill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="40">
+                        <stop offset="0" stopColor="#ffd231" stopOpacity="0.34" />
+                        <stop offset="1" stopColor="#ffd231" stopOpacity="0.02" />
+                      </linearGradient>
+                    </defs>
+                    {elev.tunnels.map((t, i) => (
+                      <rect key={`t${i}`} className="dbs-prof-tunnel" x={t.x} y="3" width={Math.max(0.35, t.w)} height="34" />
+                    ))}
+                    <path className="dbs-prof-area" d={profArea} />
+                    <path className="dbs-prof-line" d={profLine} />
+                  </svg>
+                  {route.stations.map((st, i) => {
+                    const sp = elev.pointAtKm(st.km)
+                    return <i key={i} className={`dbs-pstop ${st.km / route.lengthKm <= hud.progress + 0.002 ? 'passed' : ''} ${i === hud.nextIdx ? 'next' : ''}`} style={{ left: `${sp.x}%`, top: `${(sp.y / 40) * 100}%` }} />
+                  })}
+                  {profPos && <span className="dbs-pmarker" style={{ left: `${profPos.x}%`, top: `${(profPos.y / 40) * 100}%` }} />}
+                </div>
+              )}
+              <div className="dbs-strip-labels"><span>{route.fromShort}</span><b>Höhenprofil · {route.stations.length} Halte</b><span>{route.toShort}</span></div>
             </section>
             <section className="dbs-controls" aria-label="Fahrsteuerung">
               <button className={`dbs-ctrl ${hud.throttle ? 'active' : ''}`} onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); pressPower(true) }} onPointerUp={() => pressPower(false)} onPointerCancel={() => pressPower(false)} onLostPointerCapture={() => pressPower(false)} onContextMenu={(e) => e.preventDefault()}><span>Fahren</span><kbd>W</kbd></button>

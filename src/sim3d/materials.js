@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import {
   makeGroundTexture, makeBallastTexture, makeConcreteTexture, makeTactileTexture,
-  makeStoneTexture, makeLogoTexture, makeGlowTexture, makeSpeedSignTexture,
+  makeStoneTexture, makeLogoTexture, makeGlowTexture, makeSpeedSignTexture, makeTunnelSignTexture,
 } from './textures.js'
 
 /**
@@ -63,6 +63,30 @@ export function createSharedMaterials(renderer) {
     signPost: new THREE.MeshStandardMaterial({ color: '#6d777c', roughness: 0.6, metalness: 0.45 }),
     balise: new THREE.MeshStandardMaterial({ color: '#e6b822', roughness: 0.6 }),
     relay: new THREE.MeshStandardMaterial({ color: '#9aa2a2', roughness: 0.7, metalness: 0.25 }),
+    // Tunnel: dunkle Röhrenauskleidung, hellere Rippen, Gehwege, Portal und warme Leuchtleisten
+    tunnelLining: new THREE.MeshStandardMaterial({
+      map: texConcrete, color: '#5c6062', roughness: 0.95, metalness: 0.03, side: THREE.DoubleSide,
+      emissive: '#141719', emissiveIntensity: 0.65, envMapIntensity: 0.25,
+    }),
+    tunnelRib: new THREE.MeshStandardMaterial({
+      map: texConcrete, color: '#8d908e', roughness: 0.88, metalness: 0.04, side: THREE.DoubleSide,
+      emissive: '#191c1e', emissiveIntensity: 0.35, envMapIntensity: 0.3,
+    }),
+    tunnelWalk: new THREE.MeshStandardMaterial({
+      map: texConcrete, color: '#a8a7a1', roughness: 0.94, metalness: 0.02,
+      emissive: '#101213', emissiveIntensity: 0.3,
+    }),
+    tunnelPortal: new THREE.MeshStandardMaterial({ map: texConcrete, color: '#b8b3a8', roughness: 0.9, metalness: 0.02 }),
+    tunnelPortalTrim: new THREE.MeshStandardMaterial({ map: texConcrete, color: '#d3cfc4', roughness: 0.86, metalness: 0.02 }),
+    tunnelLamp: new THREE.MeshBasicMaterial({ color: '#ffe7b5', toneMapped: false }),
+  }
+  M.tunnelSignMats = new Map()
+  M.tunnelSign = (name) => {
+    if (!M.tunnelSignMats.has(name)) {
+      const tex = makeTunnelSignTexture(name)
+      M.tunnelSignMats.set(name, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.05, polygonOffset: true, polygonOffsetFactor: -3 }))
+    }
+    return M.tunnelSignMats.get(name)
   }
   M.logoTexture = makeLogoTexture()
   M.glowTexture = makeGlowTexture()
@@ -90,6 +114,8 @@ export function createSharedMaterials(renderer) {
       mat.dispose()
     }
     M.signMats.clear()
+    for (const mat of M.tunnelSignMats.values()) { mat.map?.dispose(); mat.dispose() }
+    M.tunnelSignMats.clear()
   }
   return M
 }

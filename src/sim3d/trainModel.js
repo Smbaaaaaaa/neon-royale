@@ -685,14 +685,19 @@ export function buildTrainView(trainData, M) {
     get detailLevel() { return spec.detailLevel },
     /** Platziert jeden Wagen und jeden Balg einzeln auf der Trasse (S = Bogenlänge ab Zugspitze). */
     placeOnTrack(S, poseAt) {
+      // Jeder Wagen folgt einzeln der Trasse: Höhe, Längsneigung (Steigung/Gefälle) und Kurve.
       for (const seg of segments) {
         const p = poseAt(S - seg.zCenter)
-        seg.group.position.set(p.x, 0, p.z)
+        seg.group.position.set(p.x, p.y ?? 0, p.z)
+        seg.group.rotation.order = 'YXZ'
         seg.group.rotation.y = -p.h
+        seg.group.rotation.x = p.pitch ?? 0
       }
       const fp = poseAt(S)
-      cab.group.position.set(fp.x, 0, fp.z)
+      cab.group.position.set(fp.x, fp.y ?? 0, fp.z)
+      cab.group.rotation.order = 'YXZ'
       cab.group.rotation.y = -fp.h
+      cab.group.rotation.x = fp.pitch ?? 0
     },
     setRoute(route) {
       if (!route) return

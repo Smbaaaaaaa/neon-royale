@@ -1,8 +1,8 @@
 // Brücken, Flüsse, Seen, Straßenüberführungen und alpine Bergkulisse.
 import * as THREE from 'three'
-import { boxGeo, rodGeo, cylGeo, colorize, mergeAll, arcPoint } from '../geometry.js'
+import { boxGeo, rodGeo, cylGeo, planeGeo, colorize, mergeAll, arcPoint } from '../geometry.js'
 import { terrainY, mountainColor } from './surface.js'
-import { riverS, lakeDist, waterInfluence } from './plan.js'
+import { riverS, lakeDist, waterInfluence, TUNNEL_PORTAL_DEPTH, WATER_RIVER_DROP, WATER_LAKE_DROP } from './plan.js'
 import { clamp, hash } from './noise.js'
 
 // ---------- Hilfsgeometrie ----------
@@ -21,6 +21,10 @@ export function buildStaticWater(plan, M) {
   const group = new THREE.Group()
   group.name = 'static-water'
   const geos = []
+  // Der Wasserspiegel liegt 1,66 m (Fluss) bzw. 1,70 m (See) unter dem örtlichen Gleis.
+  // Die Trasse ist im 3D-Raum angehoben und geneigt; die Wasserflächen folgen ihr deshalb
+  // mit der Höhe der Abschnittslage an ihrer Bogenlänge (sonst lägen sie unter dem Gelände).
+  const railY = (s) => (plan.align?.poseAt ? plan.align.poseAt(s).y : 0)
   for (const r of plan.rivers) {
     const half = r.width / 2
     const steps = 44
@@ -30,12 +34,13 @@ export function buildStaticWater(plan, M) {
       const sC = riverS(r, d)
       const slope = Math.tan(r.angle) + Math.cos(d * 0.0045 + r.phase) * r.meander * 0.0045 + Math.cos(d * 0.0016 + r.phase * 2.3) * r.meander * 1.9 * 0.0016
       const halfS = half * Math.sqrt(1 + slope * slope)
-      const a = plan.worldAtSD(sC - halfS, d), b = plan.worldAtSD(sC + halfS, d)
-      rows.push([a, b])
+      const sA = sC - halfS, sB = sC + halfS
+      rows.push([plan.worldAtSD(sA, d), plan.worldAtSD(sB, d), sA, sB])
     }
     const pos = [], uv = [], idx = []
     for (let i = 0; i <= steps; i++) {
-      pos.push(rows[i][0].x, -1.66, rows[i][0].z, rows[i][1].x, -1.66, rows[i][1].z)
+      const [a, b, sA, sB] = rows[i]
+      pos.push(a.x, railY(sA) - WATER_RIVER_DROP, a.z, b.x, railY(sB) - WATER_RIVER_DROP, b.z)
       uv.push(0, i * 0.2, 1, i * 0.2)
       if (i < steps) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2) }
     }
@@ -47,14 +52,16 @@ export function buildStaticWater(plan, M) {
   }
   for (const l of plan.lakes) {
     const rings = 4, segs = 30
-    const pos = [plan.worldAtSD(l.sL, l.d).x, -1.70, plan.worldAtSD(l.sL, l.d).z]
+    const center = plan.worldAtSD(l.sL, l.d)
+    const pos = [center.x, railY(l.sL) - WATER_LAKE_DROP, center.z]
     const idx = []
     for (let ri = 1; ri <= rings; ri++) {
       const rr = ri / rings
       for (let si = 0; si < segs; si++) {
         const th = (si / segs) * Math.PI * 2
-        const w = plan.worldAtSD(l.sL + Math.cos(th) * l.rx * rr, l.d + Math.sin(th) * l.rz * rr)
-        pos.push(w.x, -1.70, w.z)
+        const sL = l.sL + Math.cos(th) * l.rx * rr
+        const w = plan.worldAtSD(sL, l.d + Math.sin(th) * l.rz * rr)
+        pos.push(w.x, railY(sL) - WATER_LAKE_DROP, w.z)
       }
     }
     for (let si = 0; si < segs; si++) idx.push(0, 1 + si, 1 + ((si + 1) % segs))
@@ -86,7 +93,7 @@ export function buildStaticWater(plan, M) {
 // Die Abschnittsgruppe setzt der WorldStreamer an die vorberechnete Abschnittslage.
 // Brückenbereiche werden in alignment.js gerade gehalten, damit Brückentafel, Träger
 // und Pfeiler exakt unter dem Gleis liegen.
-export function addBridgeChunk(solid, M, ctx, P) {
+export function addBridgeChunk(solid, M, ctx) {
   const { chunk, plan } = ctx
   const cs = chunk.start, ce = cs + chunk.chunk
   const data = plan.chunkData(chunk.index)
@@ -121,7 +128,6 @@ export function addBridgeChunk(solid, M, ctx, P) {
       addBox(8.8, 0.45, 2.2, 0, 0.32, zA, '#b0aea4')
     }
   }
-  void P
 }
 
 // ---------- Straßenüberführung mit Rampen und Anschlussstraßen ----------
@@ -188,15 +194,180 @@ export function addOverpassChunk(solid, M, ctx, P) {
   }
 }
 
-// ---------- Alpine Bergkulisse (weltfest, südlich von München) ----------
+// ---------- Tunnel: Portalwände, Röhre, Rippen, Gehwege, Leuchtleisten, Kabel und Fahrdraht ----------
+// Alle Teile werden in Abschnittskoordinaten gebaut (x = quer, z = Längsrichtung, y = Höhe).
+// Tunnelbereiche werden in alignment.js gerade gehalten, deshalb genügt für die Röhre die
+// Längsachse des Abschnitts.
+const TUBE = { hw: 4.8, spring: 2.85, bottom: -0.38, archSegs: 12 }
+const PORTAL = {
+  openR: 5.05, openSpring: 2.9, openBottom: -1.0,
+  outerHalf: 9.6, outerTopHalf: 8.3, outerBottom: -1.3, outerShoulder: 6.1, outerTop: 12.4, depth: TUNNEL_PORTAL_DEPTH,
+}
+
+/** Querschnitt des Tunnelbogens von links unten über die Krone nach rechts unten. */
+function archProfile(hw, spring, bottom, segs = 12) {
+  const pts = [[-hw, bottom]]
+  for (let k = 0; k <= segs; k++) {
+    const th = Math.PI * (1 - k / segs)
+    pts.push([hw * Math.cos(th), spring + hw * Math.sin(th)])
+  }
+  pts.push([hw, bottom])
+  return pts
+}
+
+/** Bandförmige Bogenfläche (Röhrenauskleidung oder Rippe) zwischen zwei Bogenlängen a und b. */
+function archShellGeo(profile, zA, zB, steps = 1, along = 0.12, across = 0.2) {
+  const pn = profile.length, pos = [], uv = [], idx = []
+  const vAcc = [0]
+  for (let j = 1; j < pn; j++) vAcc[j] = vAcc[j - 1] + Math.hypot(profile[j][0] - profile[j - 1][0], profile[j][1] - profile[j - 1][1])
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, z = zA + (zB - zA) * t
+    for (let j = 0; j < pn; j++) {
+      pos.push(profile[j][0], profile[j][1], z)
+      uv.push(z * along, vAcc[j] * across)
+    }
+  }
+  for (let i = 0; i < steps; i++) {
+    for (let j = 0; j < pn - 1; j++) {
+      const a = i * pn + j, b = (i + 1) * pn + j, c = a + 1, d = b + 1
+      idx.push(a, c, b, b, c, d)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setIndex(idx); g.computeVertexNormals()
+  return g
+}
+
+function tunnelArchHole(R, spring, bottom) {
+  const p = new THREE.Path()
+  p.moveTo(-R, bottom)
+  p.lineTo(-R, spring)
+  p.absarc(0, spring, R, Math.PI, 0, true)
+  p.lineTo(R, bottom)
+  p.closePath()
+  return p
+}
+
+function addTunnelPortal(solid, M, chunk, t, sP, isEntry) {
+  const cs = chunk.start
+  const zP = -(sP - cs)
+  const side = isEntry ? 1 : -1 // Außenseite: Einfahrt zeigt nach +z (kleinere Bogenlänge), Ausfahrt nach -z
+  const { openR, openSpring, openBottom, outerHalf, outerTopHalf, outerBottom, outerShoulder, outerTop, depth } = PORTAL
+
+  // Portalwand mit Bogenöffnung
+  const face = new THREE.Shape()
+  face.moveTo(-outerHalf, outerBottom); face.lineTo(outerHalf, outerBottom)
+  face.lineTo(outerHalf, outerShoulder); face.lineTo(outerTopHalf, outerShoulder + 2.4)
+  face.lineTo(outerTopHalf, outerTop); face.lineTo(-outerTopHalf, outerTop)
+  face.lineTo(-outerTopHalf, outerShoulder + 2.4); face.lineTo(-outerHalf, outerShoulder)
+  face.closePath()
+  face.holes.push(tunnelArchHole(openR, openSpring, openBottom))
+  const faceGeo = new THREE.ExtrudeGeometry(face, { depth, bevelEnabled: false, curveSegments: 22, steps: 1 })
+  faceGeo.translate(0, 0, zP - depth / 2)
+  solid.add(M.tunnelPortal, faceGeo)
+
+  // Vorgeblendeter Bogenkranz um die Öffnung (auf der Außenseite)
+  const ringR = openR + 0.82
+  const ring = new THREE.Shape()
+  ring.moveTo(-ringR, openBottom); ring.lineTo(-ringR, openSpring)
+  ring.absarc(0, openSpring, ringR, Math.PI, 0, true)
+  ring.lineTo(ringR, openBottom); ring.closePath()
+  ring.holes.push(tunnelArchHole(openR, openSpring, openBottom))
+  const ringDepth = 0.62
+  const ringGeo = new THREE.ExtrudeGeometry(ring, { depth: ringDepth, bevelEnabled: false, curveSegments: 22, steps: 1 })
+  const front = zP + side * (depth / 2)
+  ringGeo.translate(0, 0, side > 0 ? front - 0.2 : front - ringDepth + 0.2)
+  solid.add(M.tunnelPortalTrim, ringGeo)
+
+  // Dachgesims, Wangenmauern und Sockel
+  solid.add(M.tunnelPortalTrim, boxGeo(outerTopHalf * 2 + 0.8, 0.58, depth + 0.8, { y: outerTop + 0.27, z: zP }))
+  // Schultergesims nur auf den beiden Wangen (rechts und links der Bogenöffnung),
+  // damit kein Balken quer durch die Öffnung läuft.
+  const wingW = outerHalf - outerTopHalf + 0.35, wingX = (outerHalf + 0.25 + outerTopHalf - 0.1) / 2
+  for (const sx of [-1, 1]) {
+    solid.add(M.tunnelPortalTrim, boxGeo(wingW, 0.55, depth + 0.55, { x: sx * wingX, y: outerShoulder + 0.22, z: zP }))
+    solid.add(M.tunnelPortal, boxGeo(1.35, 5.6, depth + 0.6, { x: sx * (outerHalf - 0.25), y: 1.55, z: zP }))
+    solid.add(M.tunnelPortalTrim, boxGeo(1.75, 0.45, depth + 0.95, { x: sx * (outerHalf - 0.1), y: 4.55, z: zP }))
+    // Kleine Leuchte über der Öffnung
+    solid.add(M.tunnelLamp, boxGeo(0.8, 0.1, 0.14, { x: sx * 2.7, y: openSpring + openR - 0.55, z: front + side * 0.05 }))
+  }
+
+  // Namensschild über dem Bogen
+  const signY = 10.55
+  solid.add(M.tunnelPortalTrim, boxGeo(7.8, 1.18, 0.16, { x: 0, y: signY, z: zP + side * (depth / 2 + 0.04) }))
+  solid.add(M.tunnelSign(t.name), planeGeo(7.4, 0.96, {
+    x: 0, y: signY, z: zP + side * (depth / 2 + 0.135), ry: side > 0 ? 0 : Math.PI,
+  }))
+}
+
+export function addTunnelChunk(solid, M, ctx) {
+  const { chunk, plan } = ctx
+  const cs = chunk.start, ce = cs + chunk.chunk
+  const data = plan.chunkData(chunk.index)
+  for (const t of data.tunnels) {
+    // Röhre und Innenausbau (nur der Teil in diesem Abschnitt)
+    const tubeA = t.s0 - 2.1, tubeB = t.s1 + 2.1
+    const a = Math.max(tubeA, cs), b = Math.min(tubeB, ce)
+    if (b - a > 0.05) {
+      const zA = -(a - cs), zB = -(b - cs), zMid = (zA + zB) / 2, len = b - a
+      const steps = Math.max(1, Math.ceil(len / 8))
+      solid.add(M.tunnelLining, archShellGeo(archProfile(TUBE.hw, TUBE.spring, TUBE.bottom, TUBE.archSegs), zA, zB, steps))
+
+      // Gehwege beidseits des Gleises, Kabelkanäle und Handläufe
+      for (const sx of [-1, 1]) {
+        solid.add(M.tunnelWalk, boxGeo(0.95, 0.22, len, { x: sx * (TUBE.hw - 0.48), y: 0.02, z: zMid }))
+        solid.add(M.tunnelRib, boxGeo(0.15, 0.28, len, { x: sx * (TUBE.hw - 0.075), y: 0.98, z: zMid }))
+        const rail = rodGeo([sx * (TUBE.hw - 0.3), 1.32, zA], [sx * (TUBE.hw - 0.3), 1.32, zB], 0.035, 5)
+        if (rail) solid.add(M.steel, rail)
+      }
+
+      // Betonrippen im gleichmäßigen Abstand (12 m), auch über Abschnittsgrenzen hinweg
+      const ribProfile = archProfile(TUBE.hw - 0.2, TUBE.spring, 0.05, TUBE.archSegs)
+      for (let k = Math.ceil((a + 1.4) / 12); k * 12 <= b - 1.4; k++) {
+        const z = -(k * 12 - cs)
+        solid.add(M.tunnelRib, archShellGeo(ribProfile, z + 0.32, z - 0.32, 1))
+      }
+
+      // Warme Leuchtleisten an beiden Bogenflanken (alle 8 m)
+      for (let k = Math.ceil((a + 2.2) / 8); k * 8 <= b - 2.2; k++) {
+        const z = -(k * 8 - cs)
+        for (const sx of [-1, 1]) {
+          solid.add(M.tunnelLamp, boxGeo(0.3, 0.075, 2.0, { x: sx * 3.35, y: 5.82, z }))
+          solid.add(M.tunnelRib, boxGeo(0.42, 0.06, 2.16, { x: sx * 3.35, y: 5.89, z }))
+        }
+      }
+
+      // Fahrdraht und Aufhängungen an der Röhrendecke
+      const wire = rodGeo([0, 5.45, zA], [0, 5.45, zB], 0.022, 4)
+      if (wire) solid.add(M.wire, wire)
+      for (let k = Math.ceil((a + 3) / 12); k * 12 <= b - 3; k++) {
+        const z = -(k * 12 - cs)
+        const hanger = rodGeo([0, 5.45, z], [0, TUBE.spring + TUBE.hw - 0.25, z], 0.022, 4)
+        if (hanger) solid.add(M.wire, hanger)
+        solid.add(M.steel, boxGeo(1.05, 0.08, 0.14, { y: TUBE.spring + TUBE.hw - 0.22, z }))
+      }
+    }
+
+    // Portale: Einfahrt und Ausfahrt gehören jeweils in den Abschnitt, in dem sie liegen
+    if (t.s0 >= cs && t.s0 < ce) addTunnelPortal(solid, M, chunk, t, t.s0, true)
+    if (t.s1 >= cs && t.s1 < ce) addTunnelPortal(solid, M, chunk, t, t.s1, false)
+  }
+}
+
+// ---------- Alpine Bergkulisse (weltfest, südlich des Streckenendes) ----------
 export function buildAlpineBackdrop(plan, profile) {
   if (!plan.line?.alpine) return null
-  const st = plan.stations.find(s => s.id === 'muenchen-hbf')
+  // Bei den Strecken nach München steht die Kulisse südlich von München, bei der
+  // Alpenstrecke hinter dem Endbahnhof Mittenwald.
+  const st = plan.stations[plan.stations.length - 1]
   if (!st) return null
   const cx = st.x, cz = st.z
   const hazeColor = profile?.sky?.horizon || '#dfe9ec'
   const group = new THREE.Group()
   group.name = 'alpine-backdrop'
+  group.position.y = Number.isFinite(st.y) ? st.y : 0 // Bergfuß liegt auf Höhe des letzten Bahnhofs
   // Drei Bergstaffeln südlich von München: Voralpen, mittlere und hohe Alpen.
   // Die Maße sind auf den 1:10-Maßstab abgestimmt: Die Berge beginnen dicht hinter dem
   // Streckenende und steigen so steil an, dass sie vom Zug aus als Panorama wirken.

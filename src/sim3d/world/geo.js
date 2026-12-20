@@ -55,6 +55,12 @@ export const STATIONS = {
   'muenchen-pasing': S('muenchen-pasing', 'München-Pasing', 'Pasing', 48.1500, 11.4600, 510, 'bhf', 'Gleis 6', [240, 385]),
   'muenchen-hbf': S('muenchen-hbf', 'München Hbf', 'München', 48.1402, 11.5585, 520, 'metro', 'Gleis 22', [243, 388], { landmark: 'frauenkirche' }),
 
+  // München – Mittenwald (Alpenstrecke, südlich von München)
+  'holzkirchen': S('holzkirchen', 'Holzkirchen', 'Holzkirchen', 47.9172, 11.7010, 690, 'bhf', 'Gleis 2', [249, 401]),
+  'lenggries': S('lenggries', 'Lenggries', 'Lenggries', 47.6818, 11.5750, 680, 'halt', 'Gleis 1', [243, 414]),
+  'garmisch-partenkirchen': S('garmisch-partenkirchen', 'Garmisch-Partenkirchen', 'Garmisch', 47.4917, 11.0956, 708, 'hbf', 'Gleis 2', [224, 424]),
+  'mittenwald': S('mittenwald', 'Mittenwald', 'Mittenwald', 47.4424, 11.2625, 913, 'bhf', 'Gleis 1', [234, 431]),
+
   // Berlin – Köln (ICE 10)
   'berlin-hbf': S('berlin-hbf', 'Berlin Hbf', 'Berlin', 52.5251, 13.3694, 35, 'metro', 'Gleis 12', [316, 147], { landmark: 'tv' }),
   'berlin-spandau': S('berlin-spandau', 'Berlin-Spandau', 'Spandau', 52.5340, 13.1970, 35, 'bhf', 'Gleis 4', [296, 147]),
@@ -200,8 +206,37 @@ export const LINES = {
     ],
     alpine: true,
   },
+  'muenchen-alpen': {
+    id: 'muenchen-alpen', line: 'ALPEN', name: 'München – Mittenwald', region: 'Alpen', theme: 'alpen',
+    fromShort: 'München', toShort: 'Mittenwald', seed: 11.4,
+    description: 'Vom Münchner Hauptbahnhof durch das Alpenvorland und über drei Tunnel bis nach Mittenwald im Karwendel.',
+    waypoints: [
+      'muenchen-hbf', [48.045, 11.63], [47.975, 11.705], 'holzkirchen', [47.80, 11.70], [47.735, 11.645],
+      'lenggries', [47.61, 11.42], [47.55, 11.25], 'garmisch-partenkirchen',
+      [47.475, 11.18], [47.505, 11.27], [47.468, 11.31], 'mittenwald',
+    ],
+    regions: [
+      { until: 'holzkirchen', region: 'alpenvorland', label: 'Münchner Umland & Holzkirchner Ebene' },
+      { until: 'lenggries', region: 'alpen', label: 'Isarwinkel & Voralpen' },
+      { until: 'garmisch-partenkirchen', region: 'alpen', label: 'Wetterstein & Ammergauer Alpen' },
+      { until: 'mittenwald', region: 'alpen', label: 'Karwendel & Alpenrand' },
+    ],
+    rivers: [],
+    lakes: [],
+    // Tunnel: Beginn als Abstand hinter dem genannten Bahnhof, Länge in Metern,
+    // height = Höhe des bewaldeten Hügels über dem Gleis, fade = Breite des Hügelfußes.
+    tunnels: [
+      { name: 'Tunnel Otterfing', near: 'holzkirchen', start: 560, length: 820, height: 36, fade: 72 },
+      { name: 'Tunnel Isarwinkel', near: 'lenggries', start: 900, length: 1500, height: 46, fade: 92 },
+      { name: 'Tunnel Klamm', near: 'garmisch-partenkirchen', start: 560, length: 820, height: 38, fade: 76 },
+    ],
+    // Sichtbares Höhenprofil im 1:10-Spielmaßstab (Meter über München Hbf).
+    // Die echten Bahnhofshöhen stehen weiter oben in STATIONS; im Spielmaßstab wären
+    // ihre Steigungen zu steil. Die Neigung wird daraus auf höchstens 22 ‰ begrenzt.
+    heightProfile: { 'muenchen-hbf': 0, holzkirchen: 46, lenggries: 24, 'garmisch-partenkirchen': 97, mittenwald: 127 },
+    alpine: true,
+  },
 }
 
-// Streckenlänge im echten Maßstab (nur grobe Angabe für die Anzeige).
 // Reale Bahnstreckenlänge (ca., über die genannten Zwischenhalte) – für die Anzeige „real ca. … km“
-export const LINE_REAL_KM = { 'nord-sued': 790, 'berlin-koeln': 570, 'frankfurt-muenchen': 420 }
+export const LINE_REAL_KM = { 'nord-sued': 790, 'berlin-koeln': 570, 'frankfurt-muenchen': 420, 'muenchen-alpen': 110 }

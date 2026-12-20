@@ -19,8 +19,9 @@ Die bisherige Welt war aus drei Gründen klein und eintönig:
 ## 2. Neue technische Grundlage
 
 - **Maßstab 1:10**, äquirektanguläre Projektion um 51° N / 10,5° O (x = Ost, z = Süd).
-  100 km reale Entfernung entsprechen 10 km im Spiel. Bahnhofshöhen bleiben echte Meter und
-  gehen als Neigungsprofil in die Fahrphysik ein.
+  100 km reale Entfernung entsprechen 10 km im Spiel. Aus den echten Bahnhofshöhen wird ein
+  Spiel-Höhenprofil mit höchstens 22 ‰ (siehe Abschnitt „Höhenprofil und Tunnel“); es gilt
+  gemeinsam für die sichtbare 3D-Trasse und die Fahrphysik.
 - **Reines Planungsmodul ohne Three.js** (`src/sim3d/world/`): deterministisch, in Node prüfbar,
   Grundlage für Weltabschnitte, HUD und Prüfskript.
 - **Bidirektionales Streaming:** Weltabschnitte von 64 m Länge werden rund um die Zugposition
@@ -30,34 +31,37 @@ Die bisherige Welt war aus drei Gründen klein und eintönig:
 
 | Datei | Aufgabe |
 | --- | --- |
-| `src/sim3d/world/geo.js` | 58 Bahnhöfe mit echten Koordinaten, Höhe, Rang, Bahnsteig, Kartenposition und Wahrzeichen; 3 Strecken mit Zwischenpunkten, Landschaftszonen, Flüssen und Seen |
-| `src/sim3d/world/regions.js` | 9 Landschaftsprofile (Norddeutsche Tiefebene, Lüneburger Heide, Weserbergland, Mittelgebirge, Franken, Rheinland, Ruhrgebiet, Alpenvorland, Alpen) mit Gelände-, Wald-, Siedlungs- und Himmelsparametern; weiche Überblendung. Acht Profile werden als Zonen entlang der Strecken genutzt, `alpen` ist für künftige Alpenstrecken vorbereitet |
-| `src/sim3d/world/alignment.js` | Streckenachse: Catmull-Rom-Verlauf, 4-m-Abtastung, Krümmung ≤ 1/650, gerade Bahnhofs- und Brückenbereiche, Flussquerungen mit Brückenspannweite, Abschnittslagen durch Integration, Landschaftsprofil, Neigungsprofil |
-| `src/sim3d/world/plan.js` | Streckenplan: Stadt-/Dorf-/Weiler-/Hof-Siedlungen, Flüsse, Seen, Brücken, Überführungen, Windräder, Wahrzeichen; Abschnittszuordnung |
-| `src/sim3d/world/surface.js` | Geländehöhe, Landbedeckung (Felder, Wald, Heide, Fels/Schnee), Waldfunktion, Bergfarben |
-| `src/sim3d/world/buildings.js` | Prozedurale Gebäude: Wohnhäuser, Reihenhäuser, Blöcke, Türme, Kirchen, Hallen, Schulen, Läden, Höfe, Wahrzeichen (TV-Turm, Dom, Frauenkirche, Skyline, Burg) |
-| `src/sim3d/world/structures.js` | Weltfeste Wasserflächen (Flüsse, Seen), Eisenbahnbrücken mit Brückentafel, Längsträgern, Geländern, Pfeilern und Widerlagern, Straßenüberführungen mit Deck, Brüstungen, Widerlagern, Rampen und Laternen, Alpenpanorama. Alle Teile werden in Abschnittskoordinaten gebaut (x = quer, z = Längsrichtung, y = Höhe); die Abschnittsgruppe setzt der Streamer an die Abschnittslage |
+| `src/sim3d/world/geo.js` | 62 Bahnhöfe mit echten Koordinaten, Höhe, Rang, Bahnsteig, Kartenposition und Wahrzeichen; 4 Strecken mit Zwischenpunkten, Landschaftszonen, Flüssen und Seen; Tunnel (Lage, Länge, Hügelhöhe und -breite) sowie eigenes Spiel-Höhenprofil der Strecke München–Mittenwald |
+| `src/sim3d/world/regions.js` | 9 Landschaftsprofile (Norddeutsche Tiefebene, Lüneburger Heide, Weserbergland, Mittelgebirge, Franken, Rheinland, Ruhrgebiet, Alpenvorland, Alpen) mit Gelände-, Wald-, Siedlungs- und Himmelsparametern; weiche Überblendung. Alle neun Profile werden genutzt, `alpen` auf der Strecke München–Mittenwald |
+| `src/sim3d/world/alignment.js` | Streckenachse: Catmull-Rom-Verlauf, 4-m-Abtastung, Krümmung ≤ 1/650, gerade Bahnhofs-, Brücken- und Tunnelbereiche, Flussquerungen mit Brückenspannweite, Tunnel aus Bahnhofsabstand und Länge, sichtbares Höhenprofil (Zielhöhen, Neigung ≤ 22 ‰, waagerechte Bahnsteige, starre 64-m-Abschnitte mit Höhe und Längsneigung), Abschnittslagen durch Integration, Landschaftsprofil, Neigungsprofil aus den tatsächlichen Abschnittsneigungen |
+| `src/sim3d/world/plan.js` | Streckenplan: Stadt-/Dorf-/Weiler-/Hof-Siedlungen, Flüsse, Seen, Brücken, Überführungen, Windräder, Wahrzeichen; Tunnelhügel (`tunnelHillAt`, `tunnelAt`), Freihaltung von Siedlungen, Überführungen und Windrädern im Tunnelbereich; Abschnittszuordnung inklusive Tunnel |
+| `src/sim3d/world/surface.js` | Geländehöhe inklusive Tunnelhügel über der Röhre, Landbedeckung (Felder, Wald, Heide, Fels/Schnee), Waldboden auf dem Tunnelkamm, Waldfunktion, Bergfarben |
+| `src/sim3d/world/buildings.js` | Prozedurale Gebäude: Wohnhäuser, Reihenhäuser, Blöcke, Türme, Kirchen, Hallen, Schulen, Läden, Höfe, Wahrzeichen (TV-Turm, Dom, Frauenkirche, Skyline, Burg); in den Alpen keine Bebauung auf hohen Lagen oder steilen Hängen |
+| `src/sim3d/world/structures.js` | Weltfeste Wasserflächen (Flüsse, Seen), deren Spiegel der örtlichen Trassenhöhe folgen (Fluss 1,66 m, See 1,70 m unter dem Gleis), Eisenbahnbrücken mit Brückentafel, Längsträgern, Geländern, Pfeilern und Widerlagern, Straßenüberführungen mit Deck, Brüstungen, Widerlagern, Rampen und Laternen, Tunnel (Portalwände mit Bogenöffnung, Bogenkranz, Wangenmauern, Namensschild, Röhrenauskleidung, Betonrippen alle 12 m, Gehwege, Handläufe, Kabelkanäle, Leuchtleisten alle 8 m, Fahrdraht mit Aufhängungen), Alpenpanorama. Alle Teile werden in Abschnittskoordinaten gebaut (x = quer, z = Längsrichtung, y = Höhe); die Abschnittsgruppe setzt der Streamer an die Abschnittslage |
 | `src/sim3d/world/noise.js` | Deterministische Zufalls- und Farbhelfer |
 | `src/sim3d/station.js` | Bahnhofsbaukasten: Bogenhalle (`metro`), Flachdach-Bahnsteig (`hbf`/`bhf`), Haltepunkt (`halt`); Bahnsteige, Überdachung, Bänke, Anzeigetafeln, Uhr, Beleuchtung, Empfangsgebäude, Schilder mit eigenem Namen |
-| `src/sim3d/chunks.js` | Ein Weltabschnitt: Geländebänder bis ±870 m, Gleis, kurvenfolgende Oberleitung, Vegetation mit Waldmaske, Felder, Schilder, Signale, Windräder, Bahnhöfe, Gebäude, Bauwerke |
-| `src/sim3d/WorldStreamer.js` | Laden/Entladen der Abschnitte, feste Wasserflächen und Alpenpanorama, Profilabfrage |
+| `src/sim3d/chunks.js` | Ein Weltabschnitt: Geländebänder ab ±5,2 m bis ±870 m, Kammfläche über der Röhre (sonst Gelände unter dem Gleisbett), Gleis, kurvenfolgende Oberleitung (setzt im Tunnel aus), Vegetation mit Waldmaske und dichter Bewuchs auf dem Tunnelkamm, Felder, Schilder, Signale, Windräder, Bahnhöfe, Gebäude, Bauwerke inklusive Tunnel |
+| `src/sim3d/WorldStreamer.js` | Laden/Entladen der Abschnitte mit Höhe und Längsneigung, feste Wasserflächen und Alpenpanorama, Profilabfrage |
 | `src/sim3d/environment.js` | Profilabhängiger Himmel, Nebel, Licht, Schatten, Bodenfläche, PMREM-Umgebung |
-| `src/sim3d/TrainWorld.js` | Renderer, Kameras, Zugsteuerung; `worldS = leadIn + routePos · 1000`; Umgebungswechsel nach Landschaftsregion |
-| `src/simulator/data.js` | Streckendaten für die Oberfläche aus den Geodaten (Halte, km, Kartenlinie, Neigungsprofil, reale Länge) |
-| `src/simulator/physics.js` | Neigungsprofil aus dem echten Bahnhofshöhen-Profil, sonst alte Ersatzfunktion |
-| `src/simulator/DbSimulator.jsx`, `SetupModal.jsx` | Fahrmodus ohne künstliche Runde, Zielankunft, Regionsanzeige im Fahrplan, Texte mit Spiel-km und realer Länge |
-| `scripts/check-world.mjs` | Automatische Prüfung der Weltbasis ohne Browser |
+| `src/sim3d/TrainWorld.js` | Renderer, Kameras, Zugsteuerung; `worldS = leadIn + routePos · 1000`; Umgebungswechsel nach Landschaftsregion; Kameraführung nach Höhenprofil, Portalansicht in der Außenansicht, Tunnelblende und warmes Licht im Tunnel |
+| `src/sim3d/trainModel.js`, `textures.js`, `materials.js` | Zugwagen und Führerstand folgen Höhe und Neigung der Trasse; Tunnelnamensschild-Textur und Materialien für Auskleidung, Rippen, Gehwege, Portal, Gesims und Leuchten |
+| `src/simulator/data.js` | Streckendaten für die Oberfläche aus den Geodaten (Halte, km, Kartenlinie, Neigungsprofil, reale Länge, Höhenprofil mit Bahnhöfen und Tunnelbändern) |
+| `src/simulator/physics.js` | Neigungsprofil aus demselben 0,25-km-Profil wie die 3D-Trasse, sonst alte Ersatzfunktion |
+| `src/simulator/DbSimulator.jsx`, `SetupModal.jsx`, `GermanyMap.jsx` | Fahrmodus ohne künstliche Runde, Zielankunft, Regions- und Tunnelanzeige im Fahrplan (Tunnelname bis 28 m vor dem Portal), Höhenprofil mit Zugmarke in der Fahrtenanzeige, Neigung/Höhe/Bremsweg, Texte mit Spiel-km und realer Länge; vierte Strecke in der Kartenauswahl, Zielmarke oben rechts neben dem letzten Halt |
+| `scripts/check-world.mjs` | Automatische Prüfung der Weltbasis ohne Browser inklusive Höhenprofil und Tunnel |
 
 ### Strecken (Maßstab 1:10)
 
-| Strecke | Halte | Länge im Spiel | real ca. | Abschnitte | Siedlungen |
-| --- | --- | --- | --- | --- | --- |
-| Hamburg – München (`nord-sued`) | 26 | 77,9 km | 790 km | 1231 | 107 |
-| Berlin – Köln (`berlin-koeln`) | 18 | 56,1 km | 570 km | 890 | 70 |
-| Frankfurt – München (`frankfurt-muenchen`) | 17 | 36,5 km | 420 km | 584 | 59 |
+| Strecke | Halte | Länge im Spiel | real ca. | Abschnitte | Siedlungen | Tunnel |
+| --- | --- | --- | --- | --- | --- | --- |
+| Hamburg – München (`nord-sued`) | 26 | 77,9 km | 790 km | 1231 | 107 | – |
+| Berlin – Köln (`berlin-koeln`) | 18 | 56,1 km | 570 km | 890 | 70 | – |
+| Frankfurt – München (`frankfurt-muenchen`) | 17 | 36,5 km | 420 km | 584 | 61 | – |
+| München – Mittenwald (`muenchen-alpen`) | 5 | 12,0 km | 110 km | 200 | 12 | 3 |
 
 Die Strecken sind über gemeinsame Bahnhöfe verbunden: Hannover Hbf (Hamburg–München und
-Berlin–Köln) sowie München Hbf und München-Pasing (Hamburg–München und Frankfurt–München).
+Berlin–Köln), München-Pasing (Hamburg–München und Frankfurt–München) sowie München Hbf
+(Hamburg–München, Frankfurt–München und München–Mittenwald).
 Ein Streckenwechsel ist über „Zug & Strecke wechseln“ (Kopfzeile, Pause, Ankunft) möglich.
 
 ### Landschaften entlang der Strecken
@@ -71,10 +75,77 @@ Ein Streckenwechsel ist über „Zug & Strecke wechseln“ (Kopfzeile, Pause, An
 - **Frankfurt – München:** Rheinebene & Ried → Odenwald & Neckarland → Neckarbecken →
   Mittlere Alb → Schwäbische Alb → Bayerisch-Schwäbisches Alpenvorland → Lechfeld →
   Münchner Umland; Ammersee und Starnberger See westlich der Strecke, Alpen im Süden.
+- **München – Mittenwald:** Münchner Umland & Holzkirchner Ebene → Isarwinkel & Voralpen →
+  Wetterstein & Ammergauer Alpen → Karwendel & Alpenrand. Die Strecke beginnt am bestehenden
+  München Hbf und endet in Mittenwald vor der Alpenkulisse; die Halte sind München Hbf,
+  Holzkirchen, Lenggries, Garmisch-Partenkirchen und Mittenwald.
 
 Jede Region hat eigenes Höhenprofil, Farbpalette (Felder, Wiesen, Wald, Laub-/Nadelanteil),
 Siedlungsdichte, Baustil und Himmel. Der Übergang ist 620 m breit und wird pro Abschnitt
-weich überblendet; das HUD zeigt die aktuelle Region im Fahrplan.
+weich überblendet; das HUD zeigt die aktuelle Region im Fahrplan, im Tunnel den Tunnelnamen.
+
+### Höhenprofil und Tunnel
+
+**Sichtbares Höhenprofil.** Die Gleise steigen und fallen im 3D-Raum; Fahrphysik und
+Darstellung nutzen dasselbe Profil:
+
+- Jeder 64-m-Abschnitt ist eine starre Scheibe, die um ihre Längsneigung gekippt ist (Höhe `y`,
+  Neigung `pitch`). Gleis, Schwellen, Oberleitung, Gelände, Gebäude, Bahnhöfe und die
+  Fahrzeugwagen folgen dieser Lage; an Abschnittsgrenzen gibt es keine Höhensprünge
+  (Prüfung: unter 1 mm). Bahnsteige und Bahnhofsbereiche bleiben waagerecht.
+- Die stärkste Neigung beträgt 22 ‰. Die Strecke München–Mittenwald hat ein eigenes
+  Spiel-Höhenprofil: München Hbf 0 m, Holzkirchen 46 m, Lenggries 24 m (Gefälle),
+  Garmisch-Partenkirchen 97 m, Mittenwald 126,9 m (Zielwert 127 m, durch die
+  Abschnittsrundung minimal gestaucht).
+- Die übrigen Strecken leiten ihre Zielhöhen aus den echten Bahnhofshöhen ab; jede Lücke wird
+  auf 22 ‰ begrenzt und notfalls gestaucht. Größte Spielhöhen über dem Start:
+  Hamburg–München 480,8 m, Berlin–Köln 80,0 m (Ende 20,0 m), Frankfurt–München 414,8 m.
+- Das Neigungsprofil der Fahrphysik (`grades`, 0,25-km-Stufen) wird an den tatsächlichen
+  Abschnittsneigungen abgetastet, nicht an einer geglätteten Wunschkurve.
+- Die Fahrtenanzeige zeigt unten ein Höhenprofil der Strecke mit Halte-Punkten, Tunnelbändern
+  und roter Zugmarke auf der Kurve; links unten stehen Neigung, Spielhöhe über dem
+  Startbahnhof und Bremsweg.
+
+**Tunnel.** Drei Tunnel liegen südlich von München:
+
+| Tunnel | Lage (Spiel-km) | Länge | Neigung | Hügel über der Röhre |
+| --- | --- | --- | --- | --- |
+| Tunnel Otterfing | 3,33–4,15 | 820 m | −9,4 ‰ (Gefälle) | 36 m |
+| Tunnel Isarwinkel | 6,57–8,07 | 1500 m | +20,5 ‰ (Steigung) | 46 m |
+| Tunnel Klamm | 10,22–11,04 | 820 m | +16,9 ‰ (Steigung) | 38 m |
+
+- Die Tunnelbereiche (mit 14 m Vorlauf) werden in der Achse gerade gehalten. Auf der Trasse
+  liegen keine Siedlungen, Überführungen, Brücken oder Windräder.
+- Über der Röhre liegt ein bewaldeter Höhenkamm (`tunnelHillAt`): Er beginnt 0,6 m hinter der
+  Portalwand mit 10,6 m Höhe (von der Portalwand verdeckt), erreicht nach 72 m seine volle
+  Höhe und läuft vor und hinter den Portalen auf 56 m Länge aus. Neben dem Portal läuft der
+  Hügel quer über 30 m aus, statt als hohe Wand direkt am Gleis zu stehen. Der Kamm wird als
+  eigene Geländefläche zwischen ±5,2 m gebaut; die äußeren Geländebänder schließen bei ±5,2 m
+  mit derselben Höhenfunktion an. Die Querspalten liegen auch an Portalvorder- und -rückseite,
+  die 1,7 m dicke Portalwand verdeckt die Naht. So bleibt die Portalöffnung frei, es gibt keine
+  Geländelücke im Korridor und der Berg liegt über der Röhre.
+- Die Röhre ist ein Bogenprofil (lichte Halbbreite 4,8 m, Kämpferhöhe 2,85 m, Scheitel 7,65 m)
+  mit Auskleidung, Betonrippen alle 12 m, Gehwegen, Handläufen, Kabelkanälen, warmen
+  Leuchtleisten alle 8 m, Fahrdraht und Aufhängungen. Die Portale haben eine 1,7 m dicke,
+  12,4 m hohe Wand mit Bogenöffnung, vorgeblendetem Bogenkranz, Wangenmauern, kleinen
+  Leuchten und dem Namen des Tunnels als Schild. Das Gesims ist in zwei Wangenkästen links
+  und rechts der Bogenöffnung geteilt und kreuzt die Öffnung nicht.
+- Wasserflächen folgen der Trassenhöhe: Flüsse liegen 1,66 m, Seen 1,70 m unter dem örtlichen
+  Gleis. Auf steigenden und fallenden Abschnitten bleiben sie so sichtbar und liegen über dem
+  Flussbett bzw. Seegrund.
+- Oberleitung, Signale und Streckenausrüstung setzen im Tunnel aus; im Tunnel liegt ein warmes
+  Punktlicht. Bäume stehen dichter auf dem Tunnelkamm, aber nicht in der Röhre oder vor dem
+  Portal (Freihaltung 46 m um den Tunnel, 22 m querab; Kammbäume erst 12 m hinter dem Portal).
+- Kameras: In der Außenansicht blickt die Kamera 270–150 m vor der Einfahrt nach vorn auf
+  Portal und Berg (weicher Blickwechsel um die Kamera herum) und dreht ab 34–10 m vor dem
+  Portal wieder zum Zug. Im Tunnel wechselt sie auf eine schmale Frontansicht in der Röhre,
+  die Verfolgung rückt näher heran; alle Kameras folgen der Längsneigung der Trasse. Der
+  Wechsel ist weich (Beginn 26 m vor dem Portal bis 2 m dahinter, Ausblenden 2 m vor dem Ende
+  bis 28 m danach). Die Fahrplanzeile zeigt den Tunnelnamen bis 28 m vor dem Portal statt der
+  Region.
+- In den Alpen werden Gebäude und Bauernhöfe nur auf tiefem, wenig geneigtem Gelände gebaut
+  (bis 12 m über Gleis, im ±8-m-Umfeld höchstens 4,5 m Unterschied); sonst stünden
+  Häuserreihen wie Treppen am Berg.
 
 ### Bahnhöfe
 
@@ -107,23 +178,24 @@ Halle und Gebäude auch bei Kopfbahnhöfen vollständig auf der Trasse liegen.
 | --- | --- |
 | M1 – Zusammenhängende, größere Testregion mit langer Bahnstrecke | **umgesetzt**: 78 km lange Achse Hamburg–München mit 26 Halten, durchgehendem Gelände und Streaming |
 | M2 – Mehrere Landschaften und vollständige Bahnhöfe | **umgesetzt**: 8 genutzte Landschaftsregionen (9 Profile), 4 Bahnhofstypen, jeder Bahnhof mit Ausstattung und eigenem Namen |
-| M3 – Mehrere verbundene Städte und Strecken | **umgesetzt (Grundlage)**: 3 Strecken, 58 Bahnhöfe, Verknüpfung in Hannover und München; Wechsel über die Auswahl, noch kein Umstieg während der Fahrt |
-| M4 – Größere geografische Regionen | **teilweise**: Nord-, Mittel- und Süddeutschland inklusive Rhein/Ruhr und Alpenvorland; übrige Länder fehlen |
-| M5 – Süddeutschland mit Alpenlandschaft und Höhenunterschieden | **teilweise**: Alpenvorland, Seen, Alpenpanorama und starke Neigungen der Fahrphysik; Tunnel fehlen, die sichtbare Trasse bleibt eben |
+| M3 – Mehrere verbundene Städte und Strecken | **umgesetzt (Grundlage)**: 4 Strecken, 62 Bahnhöfe, Verknüpfung in Hannover, München-Pasing und München Hbf (drei Strecken); Wechsel über die Auswahl, noch kein Umstieg während der Fahrt |
+| M4 – Größere geografische Regionen | **teilweise**: Nord-, Mittel- und Süddeutschland inklusive Rhein/Ruhr und Alpen; übrige Länder fehlen |
+| M5 – Süddeutschland mit Alpenlandschaft und Höhenunterschieden | **umgesetzt (Spielmaßstab)**: Strecke München–Mittenwald mit sichtbarem Höhenprofil (bis 22 ‰, München 0 m → Mittenwald 126,9 m), drei Tunneln mit Portalen und Röhren im Hang, Alpenregion und Alpenpanorama; die übrigen Strecken haben ebenfalls ein sichtbares Höhenprofil, aber keine Tunnel |
 | M6 – Systematische Erweiterung auf weitere Teile Deutschlands | **offen**: neue Strecken brauchen nur neue Einträge in `geo.js` |
 
 ## 4. Fahrphysik und Datenfluss
 
 - `DbSimulator.jsx` integriert Geschwindigkeit und Fahrstrecke (`routePos` in km im Spiel)
-  mit `physics.js`. Das Neigungsprofil kommt aus den echten Bahnhofshöhen der Strecke
-  (0,25-km-Stufen, geglättet, auf ±24 ‰ begrenzt) und wird in der 3D-Welt an der Zugposition
-  als `worldS = leadIn + routePos · 1000` abgebildet.
-- Die 3D-Engine setzt Zug, Türen, Kamera, Cockpit, Licht, Himmel und den regionalen
-  Umgebungswechsel um.
-- Die Kameras bleiben: Außenansicht (Standard, Maus/Finger dreht, Rad zoomt), Führerstand,
-  Verfolgung; `C` wechselt.
+  mit `physics.js`. Das Neigungsprofil wird an den tatsächlichen Neigungen der
+  64-m-Abschnitte abgetastet (0,25-km-Stufen, höchstens 22 ‰) und in der 3D-Welt an der
+  Zugposition als `worldS = leadIn + routePos · 1000` abgebildet.
+- Die 3D-Engine setzt Zug, Wagenlage (Höhe und Neigung), Türen, Kamera, Cockpit, Licht,
+  Himmel, Tunnelblende und den regionalen Umgebungswechsel um.
+- Die Kameras: Außenansicht (Standard, Maus/Finger dreht, Rad zoomt; im Tunnel schmale
+  Frontansicht in der Röhre), Führerstand, Verfolgung (im Tunnel näher heran); `C` wechselt.
+  Alle folgen der Längsneigung der Trasse, die Sicht wird kurz vor dem Portal weich umgestellt.
 - Die Kräfte der Fahrphysik bleiben Spielwerte (siehe Phase 4 der früheren Entwicklung):
-  Die Neigung wirkt jetzt aber mit realen Bahnhofshöhen.
+  Die Neigung wirkt mit demselben Spiel-Höhenprofil wie die sichtbare Trasse.
 
 ## 5. Herkunft der Daten und Grenzen
 
@@ -140,15 +212,18 @@ Halle und Gebäude auch bei Kopfbahnhöfen vollständig auf der Trasse liegen.
   (gemeinfrei, nur grobe Auflösung) sowie offene Höhenmodelle (z. B. Copernicus DEM,
   Lizenz und Auflösung prüfen). Wegen des Share-Alike der ODbL empfiehlt sich eine getrennte
   Datenbank nur für eingebundene OSM-Auszüge.
-- **Grenzen:** keine Tunnel; sichtbare Trasse ohne Steigung (Höhen nur in Fahrphysik und
-  Gelände); Bahnhofsgebäude und Bogenhallen sind stilisierte Eigenkonstruktionen; die
-  Alpen sind eine Kulisse südlich von München, kein echtes Höhenmodell; Züge anderer
-  Linien und Passagiere fehlen; ICE Spezial nutzt im 3D-Modell weiterhin die normale Länge.
+- **Grenzen:** Die Tunnel liegen nur auf der Strecke München–Mittenwald, folgen der geraden
+  Achse und sind einspurig; der Tunnelkamm ist ein prozeduraler Hügel, kein echtes Höhenmodell.
+  Die Spielhöhen und die Höhenanzeige im HUD sind auf den Maßstab 1:10 und 22 ‰ begrenzt und
+  relativ zum Startbahnhof, keine echten Meter über NN. Bahnhofsgebäude und Bogenhallen sind
+  stilisierte Eigenkonstruktionen; die Alpen sind Kulisse und prozedurale Hänge, kein echtes
+  Höhenmodell; Züge anderer Linien und Passagiere fehlen; ICE Spezial nutzt im 3D-Modell
+  weiterhin die normale Länge.
 - Streckenwechsel ist nur über die Auswahl möglich, nicht durch Verlassen eines Zuges am Bahnsteig.
 
 ## 6. Einzeldatei für den Browser
 
-`public/db-simulator-3d.html` ist eine vollständig eigenständige HTML-Datei (ca. 0,99 MB)
+`public/db-simulator-3d.html` ist eine vollständig eigenständige HTML-Datei (ca. 1,0 MB)
 mit eingebettetem JavaScript und CSS. Sie enthält nur den 3D-Zugsimulator und lädt keine
 eigenen Skript- oder Stildateien nach. Neu bauen mit `npm run build:single` oder
 `npm run build` (schreibt auch eine Kopie nach `dist/`).
@@ -161,88 +236,130 @@ eigenen Skript- oder Stildateien nach. Neu bauen mit `npm run build:single` oder
 | `S` / `↓` | Bremsen |
 | `T` | Türen öffnen/schließen (nur bei Stillstand) |
 | `G` | Fahrplan / Freie Fahrt |
-| `C` | Kamera wechseln (Außen, Führerstand, Verfolgung) |
+| `C` | Kamera wechseln (Außen, Führerstand, Verfolgung; im Tunnel automatisch angepasst) |
 | `M` | Ton an/aus |
 | `F` | Vollbild |
 | `Esc` / `P` | Pause |
 | Maus/Finger in Außenansicht | Ziehen zum Drehen, Mausrad zum Zoomen, Doppelklick zum Zurücksetzen |
 
-## 8. Prüfungen (Stand dieser Sitzung)
+## 8. Prüfungen (Stand: Alpenstrecke mit Höhenprofil und Tunneln)
 
 ### Automatisch
 
-- `node scripts/check-world.mjs`: **alle Prüfungen bestanden** (Exit-Code 0). Geprüft:
-  Koordinaten und Höhen aller 58 Bahnhöfe, Haltefolge und -abstände, Länge und Maßstab
-  (1:10 im Bereich 1:8 bis 1:12,5), Auslauf für Zielbahnhöfe, Krümmung ≤ 1/650,
-  lückenlose Abschnittslagen, Neigung ≤ ±24 ‰, vollständiges Landschaftsprofil alle 50 m,
-  Stadtgebiete je Bahnhof, Siedlungsgrenzen, Flüsse, Seen (ohne Überlappung), Überführungen,
-  Wahrzeichen, Windräder, Abschnittsdaten und die Verknüpfung der Strecken. Für jede Brücke
-  wird geprüft, dass die Spannweite den Fluss über die ganze Brückentafelbreite abdeckt, dass
-  alle Abschnitte der Brücke gerade sind und die Brücke in jedem dieser Abschnitte gebaut
-  wird; Überführungen dürfen nicht in Bahnhofs- oder Brückenbereichen liegen. Göppingen hat
-  (durch den Fluss Fils) nur ein Stadtgebiet; das Skript listet das aus.
-- `npm run build` (Vite 5.4.21): erfolgreich, Exit-Code 0; Einzeldatei 990 kB.
+- `node scripts/check-world.mjs`: **alle Prüfungen bestanden** (Exit-Code 0), 4 Strecken,
+  62 Bahnhöfe, 9 Regionen. Geprüft werden weiterhin Koordinaten und Höhen aller Bahnhöfe,
+  Haltefolge und -abstände, Länge und Maßstab (1:10 im Bereich 1:8 bis 1:12,5), Auslauf für
+  Zielbahnhöfe, Krümmung ≤ 1/650, lückenlose Abschnittslagen, vollständiges Landschaftsprofil
+  alle 50 m, Stadtgebiete je Bahnhof, Siedlungsgrenzen, Flüsse, Seen, Brücken, Überführungen,
+  Wahrzeichen, Windräder, Abschnittsdaten und die Verknüpfung der Strecken.
+  Neu dazu: Neigung ≤ ±22 ‰ (Fahrphysik und sichtbare Abschnitte), gültige Höhenlage und
+  Längsneigung an jeder 20-m-Probe, Höhensprünge an Abschnittsgrenzen < 1 cm (gemessen max.
+  0,04 mm), Übereinstimmung des 0,25-km-Neigungsprofils mit den Abschnittsneigungen,
+  waagerechte Bahnsteige, Trassenhöhe = Bahnhofshöhe, gerade Tunnelabschnitte, Tunnel in jedem
+  Abschnitt, Kammhöhe über der Röhre (> 7,8 m; in der Mitte > 12 m), nahtloser Anschluss
+  Kamm/Hang bei ±5,2 m, freie Portalzufahrten sowie keine Siedlungen, Überführungen, Brücken
+  oder Windräder im Tunnelbereich. Dazu kommen: Wasserspiegel über Flussbett und Seegrund und
+  unter dem Gleis, lückenlose Geländefläche im Korridor vor, auf und nach jedem Portal, keine
+  Kammfläche in der Portalwand, kein hoher Geländekeil direkt neben dem Portal (< 0,6 m in
+  6,2 m Abstand) und ein seitlich auslaufender Tunnelhügel.
+  Ergebnis Alpenstrecke: 12,04 km, 200 Abschnitte, max. 22,00 ‰, Bahnhofshöhen 0 / 46,0 /
+  24,0 / 97,0 / 126,9 m; Tunnel Otterfing (−9,4 ‰), Tunnel Isarwinkel (+20,5 ‰), Tunnel Klamm
+  (+16,9 ‰). Die anderen Strecken: max. 21,90 ‰, Endhöhen 480,8 / 20,0 (max. 80,0) / 414,8 m.
+- `npm run build` (Vite 5.4.21): erfolgreich, Exit-Code 0; Einzeldatei ca. 1,0 MB.
   Hinweis: Das Haupt-Bundle ist wegen Three.js größer als 500 kB (Warnung, kein Fehler).
 
 ### Browser (Cloud-Chromium, WebGL 2, Software-Renderer, Dev-Server)
 
-Geprüft mit Screenshots (`qa/3d-*.png`, nicht im Repository) und Debug-Hooks:
+Geprüft mit Screenshots (`qa/alpen-*.png`, nicht im Repository) und Debug-Hooks:
 
-- **Auswahl:** Drei Strecken mit „78 / 56 / 37 km im Spiel“, realer Länge und Halteanzahl.
-- **Fahrt:** Engine `data-engine="3d"`, Stage `driving`, 17–21 geladene Abschnitte,
-  280–440 Zeichenaufrufe, 100.000–250.000 Dreiecke, keine Seitenfehler.
-- **Bahnhöfe und Umgebung** (Außenansicht): Hamburg Hbf (Bogenhalle), Hannover,
-  Göttingen, Kassel-Wilhelmshöhe, Würzburg, Nürnberg, München, Berlin Hbf, Wolfsburg,
-  Essen, Köln, Frankfurt Hbf. Namen, Schilder, Anzeigetafel, Uhr, Bänke und Bahnsteigdächer
-  sind sichtbar.
-- **Städte** (Führerstand bei Annäherung): Stuttgart, Ulm, Augsburg, Dortmund und
-  Düsseldorf zeigen Stadtgebiete beidseits der Gleise; die Region wechselt im HUD
-  (z. B. Ruhrgebiet → Rheinland).
-- **Alpen:** Im Führerstand bei Dachau und vor München-Pasing erscheinen die gestaffelten
-  Bergketten mit grünen Hängen, Fels und Schnee; bei München-Pasing liegen sie hinter der
-  Strecke.
-- **Wasser und Brücken:** Ammersee als große Wasserfläche mit Feldern und Alpen dahinter
-  (Prüfansicht). Brücken und Überführungen wurden nach der Fehlerkorrektur (siehe unten) in
-  einer freien Prüfansicht kontrolliert: Elbe-Brücke mit Brückentafel, Trägerband und
-  Widerlager über der Wasserfläche; Straßenüberführung bei km 20,6 (Hamburg–München) mit
-  Deck, Brüstung, Widerlager, Rampe und Anschluss an die Landstraße.
-- **HUD:** Regionsname im Fahrplan, keine Überdeckung der Neigungs-/Bremswegzeile mehr.
-- **Ankunft:** Ziel München → Ankunftsbildschirm „Angekommen in München“ mit Statistik.
-- **Einzeldatei:** `/db-simulator-3d.html` lädt mit Engine `3d`, Auswahl, Fahrt und Region
-  („Rheinebene & Ried“) ohne Konsolenfehler; keine Debug-Hooks im Produktionsbuild.
-- **Behobene Fehler während der Prüfung:** `ReferenceError` in `station.js` (Blockgrenze),
-  abgelehnte Stadtgebiete an großen Bahnhöfen, falsche x-Lage und zu blasse Alpenkulisse,
-  Sichtweite der Kamera, Bodenfläche über dem Wasserspiegel, überlappende Seen, HUD-
-  Überdeckung, gerundete km-Anzeige.
-- **Nach der ersten Prüfung (Audit) behoben:** Brücken und Überführungen wurden doppelt
-  transformiert (Weltmatrix in der Geometrie plus Abschnittsgruppe) und lagen dadurch bis zu
-  46 km neben der Strecke; 16 von 21 Brücken lagen in Kurven. Jetzt bauen beide Funktionen in
-  Abschnittskoordinaten, Brückenbereiche werden in der Streckenachse gerade gehalten, die
-  Spannweite wird aus der tatsächlichen Flussmitte über die Brückentafelbreite berechnet.
-  Außerdem: größerer, geländeabgetasteter Sockel unter Wahrzeichen (84 × 84 m statt 34 × 34 m),
-  Endkappe an Haltepunkten, zweite Stadtgebiete mit kleinerer Ausweichgröße, Prüfskript um
-  Brücken- und Überführungsprüfungen erweitert.
+- **Auswahl:** Vier Strecken; die vierte ist „München – Mittenwald · Alpen · 12 km im Spiel ·
+  5 Halte“ mit „real ca. 110 km“. In der Kartenvorschau erscheinen die fünf Halte südlich von
+  München und die Zielmarke; Startknopf „ICE 4 · München → Mittenwald“.
+- **Fahrt (Live-Stück im Tunnel Isarwinkel):** Außenansicht, ab km 6,44 mit ca. 120 km/h.
+  In 1,8 s: km 6,46 → 6,63, Tunnelblende 0 → 0,58 → 1,00, Fahrplanzeile wechselt von
+  „Wetterstein & Ammergauer Alpen“ zu „Tunnel Isarwinkel“, Wagenhöhe 34,5 → 38,0 m,
+  Längsneigung 20,5 ‰, HUD „Neigung +20,5 ‰ · Höhe 35 → 38 m“, 21 geladene Abschnitte,
+  keine Seitenfehler. Beim Bergen der Steigung sank die Geschwindigkeit im Rollen leicht
+  (120 → 115 km/h).
+- **Tunnel und Portale (Screenshots):** Portal 1 und Portal 3 aus der Verfolgung, Portal 2 aus
+  Führerstand und Verfolgung, Röhre 2 innen aus Führerstand und Außenansicht. Sichtbar:
+  Portalwand mit Bogenkranz und Schild, Röhre mit Auskleidung, Rippen, Gehweg, Handlauf,
+  Leuchten und Fahrdraht, warmes Licht, Bäume auf dem Kamm. Die Außenansicht zeigt im Tunnel
+  die schmale Frontansicht in der Röhre. Nach den Korridor- und Portal-Fixes: Portal 2 ohne
+  Querwand und mit weichen Hängen (Führerstand), sauberes Portal 3 (Führerstand).
+- **Außenansicht bei der Einfahrt (Screenshots):** Standard-Außenkamera auf dem Weg zu Portal 2:
+  bei km 6,44 Blick geradeaus auf Portal, Kamm und Bäume; bei km 6,54 Nahansicht des Portals mit
+  Schild „TUNNEL ISARWINKEL“, freier Bogenöffnung und Blick in die beleuchtete Röhre; bei
+  km 6,565 weicher Übergang zurück zum Zug. Der Blickwechsel läuft als Drehung um die Kamera,
+  ohne Sprung oder Blick durch den Hang.
+- **Wasser:** Ammersee in erhöhter Sicht über dem Bahnhof: Wasserfläche liegt sichtbar im Tal
+  (Spiegel 1,70 m unter dem Gleis). Elbe-Brücke auf Hamburg–München bei km 1,45 aus der
+  Verfolgung: Fluss Wasser links neben der Brücke sichtbar. Die Wasserhöhen folgen der
+  Trassenhöhe (Spanne 138–413 m auf Frankfurt–München, 0–474 m auf Hamburg–München).
+- **Kartenauswahl:** Zielmarke „Ziel · Mittenwald“ liegt rechts neben dem letzten Halt und
+  überdeckt keine Zwischenhalte.
+- **Höhenprofil und HUD:** Kurve mit Halten, drei Tunnelbändern und roter Zugmarke;
+  Beschriftung „Höhenprofil · 5 Halte“; im Tunnel „Tunnel Isarwinkel“; Bergfahrt bei km 11,3
+  mit „Höhe 118 m“ und „+20,5 ‰“ (Screenshot). Live-Wert im Tunnel: Höhe 50 m bei km 7,21.
+- **Umgebung der Alpenstrecke:** Holzkirchen (Bahnsteig, Dach, Dorf), Lenggries (Bahnsteig im
+  grünen Tal), Garmisch-Partenkirchen (Empfangsgebäude, Bahnsteig, Berge), Mittenwald (Dorf im
+  Tal, Hänge ohne Häuserreihen); Alpenpanorama hinter Mittenwald.
+- **Andere Strecke (Stichprobe):** Hamburg–München, km 31,2, 180 km/h: Engine `3d`, Profil mit
+  26 Halten, Höhe 164 m, Neigung +1,4 ‰, Wagenhöhe 164 m, keine Seitenfehler.
+- **Einzeldatei:** `/db-simulator-3d.html` nach dem letzten Build: vier Strecken, Alpenstrecke
+  gestartet, Engine `3d`, fünf Halte, drei Tunnelbänder, Beschriftung „Höhenprofil · 5 Halte“,
+  keine Debug-Hooks, keine Seitenfehler.
+- **Während der Prüfung gefunden und behoben:**
+  - Die Kammfläche schloss die Portalöffnung mit einer grünen Geländefläche, weil das Feld vor
+    dem Portal bis zur ersten Kammstützstelle gebaut wurde. `lidQuadAllowed` überspringt
+    dieses Übergangsfeld jetzt; die Portalöffnung zeigt die Röhre.
+  - Der Tunnelhügel war zu hoch und steil; jetzt flachere, breitere Kämme (36/46/38 m, Fuß
+    72/92/76 m), Innenrampe 72 m, Seitenrampe 56 m und dichterer Baumbewuchs auf dem Kamm.
+  - In Mittenwald standen Häuserreihen wie Treppen am Hang; alpine Gebäude entstehen jetzt nur
+    bis 12 m über Gleis und bei höchstens 4,5 m Höhenunterschied im ±8-m-Umfeld.
+  - Die mittlere Beschriftung unter dem Höhenprofil zeigte am Ziel den Ortsnamen doppelt; sie
+    lautet jetzt „Höhenprofil · n Halte“.
+  - Wasserflächen lagen auf angehobenen Strecken fest auf Höhe 0 und waren im Gelände begraben;
+    jetzt folgen Flüsse und Seen der örtlichen Trassenhöhe.
+  - Am Korridor |d| < 5,2 m gab es an den Portalen Geländelücken, und eine Kammfläche kreuzte
+    die Portalwand. Stützstellen an Portalvorder- und -rückseite und eine Prüfung auf Flächen in
+    der Torwand schließen das jetzt.
+  - Das Portalgesims kreuzte als durchgehendes Band die Bogenöffnung; jetzt besteht es aus zwei
+    Wangenkästen neben der Öffnung.
+  - Neben den Portalen stand eine steile Geländewand am Gleis; der Tunnelhügel läuft quer über
+    30 m aus (Prüfung: unter 0,6 m in 6,2 m Abstand).
+  - Die Standard-Außenkamera zeigte bei der Einfahrt nur den Zug, nicht das Portal; jetzt blickt
+    sie vor dem Tunnel auf Portal und Berg und dreht danach weich in die Röhrenansicht.
+  - Der HUD-Tunnelname endete zu früh (14 m vor dem Portal); jetzt gilt er bis 28 m davor.
+  - Bauernhöfe hatten keine Alpengrenze; jetzt gelten dieselben Grenzen wie für andere
+    Gebäude in den Alpen.
+  - Die Zielmarke in der Kartenauswahl lag über Zwischenhalten; jetzt steht sie oben rechts
+    neben dem letzten Halt.
 
 ### Nicht oder nur eingeschränkt geprüft
 
-- **Echte Fahrt über die ganze Strecke:** Die Fahrt wurde mit echten Tastatureingaben
-  begonnen und mit Sprüngen zu Prüfpunkten untersucht, nicht in Echtzeit bis zum Ende
-  durchgefahren.
-- **Bildrate:** Der Cloud-Browser rendert ohne GPU; auf echter Hardware nicht gemessen.
-- **Ton, Mobil-Layout der neuen HUD-Zeile, 2D-Fallback, `file://`-Aufruf der Einzeldatei:**
-  in dieser Sitzung nicht geprüft.
-- **Brücken und Überführungen:** in der Prüfansicht kontrolliert (Elbe-Brücke, Überführung bei
-  km 20,6), nicht bei voller Fahrt über alle 21 Brücken und 64 Überführungen.
-- **Tunnel:** nicht vorhanden.
+- **Komplette Echtzeitfahrt München–Mittenwald:** nicht durchgehend gefahren; geprüft wurde
+  ein Live-Stück (ca. 170 m) mit Sprüngen zu Prüfpunkten.
+- **Alle Tunnel mit allen Kameras:** Röhre und Portale per Screenshot geprüft, aber nicht jeder
+  Tunnel in jeder Kamera und nicht in voller Fahrt.
+- **Bildrate:** Der Cloud-Browser rendert ohne GPU; auf echter Hardware nicht gemessen. Die
+  zusätzlichen Rippen, Leuchten, Bäume und Kammflächen sind nicht auf Performance unterwegs
+  gemessen.
+- **Ton, Mobil-Layout des Höhenprofils, 2D-Fallback, `file://`-Aufruf der Einzeldatei:**
+  nicht geprüft.
+- **Höhenprofil auf allen Strecken:** vollständig rechnerisch geprüft; im Browser nur für
+  München–Mittenwald und als Stichprobe für Hamburg–München angesehen.
+- **Frühere Prüfungen** zu Brücken, Überführungen, Bahnhöfen und Alpenpanorama gelten weiter;
+  sie wurden in dieser Runde nicht einzeln wiederholt.
 
 ## 9. Nächste Schritte
 
-1. **Tunnel und sichtbare Steigungen:** Tunnelportale mit Röhre in Hängen (z. B. südlich
-   von München) und die Trasse mit Höhenprofil neigen.
-2. **Mehr Strecken (M6):** Karlsruhe–Stuttgart, Dresden–Berlin/Dresden–München, Köln–Hamburg
+1. **Mehr Strecken (M6):** Karlsruhe–Stuttgart, Dresden–Berlin/Dresden–München, Köln–Hamburg
    als weitere `LINES`-Einträge; das Planungsmodul ist darauf ausgelegt.
-3. **Umstieg im Bahnhof:** an Halten aussteigen und mit einer anderen Linie weiterfahren,
+2. **Umstieg im Bahnhof:** an Halten aussteigen und mit einer anderen Linie weiterfahren,
    statt über die Auswahl neu zu starten.
+3. **Tunnel-Ausbau:** weitere Tunnel auf anderen Strecken, gekrümmte Röhren, zweigleisige
+   Querschnitte und an echte Streckenführungen angenäherte Lagen.
 4. **Open-Data-Einbindung:** echte Bahnstreckenführungen und Höhenmodelle nach Lizenzprüfung,
    getrennt von den eigenen Daten.
 5. **Ausbau der Städte und Bahnhöfe:** mehr Details (Straßenraster, Kreuzungen, Passagiere,

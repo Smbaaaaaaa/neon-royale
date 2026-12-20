@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { CAMERA, WORLD_THEMES } from './config.js'
-import { clamp, hash } from './geometry.js'
+import { clamp, hash, smoothstep } from './geometry.js'
 import { createSharedMaterials } from './materials.js'
 import { createEnvironment } from './environment.js'
 import { WorldStreamer } from './WorldStreamer.js'
@@ -15,6 +15,33 @@ const fmtDist = (km) => {
 const clockOf = (sec) => {
   const m = Math.floor(sec / 60) % 1440
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+/** 0 = freie Strecke, 1 = im Tunnel; weicher Übergang kurz vor und nach den Portalen. */
+function tunnelBlendAt(plan, s) {
+  for (const t of plan?.tunnels || []) {
+    if (s > t.s0 - 26 && s < t.s0 + 2) return smoothstep(t.s0 - 26, t.s0 + 2, s)
+    if (s >= t.s0 + 2 && s <= t.s1 - 2) return 1
+    if (s > t.s1 - 2 && s < t.s1 + 28) return 1 - smoothstep(t.s1 - 2, t.s1 + 28, s)
+  }
+  return 0
+}
+const mix3 = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t })
+// Blickrichtung in Streckenkoordinaten (Gieren um die Hochachse, Nicken): so lassen sich
+// Blickwechsel (Zug → Portal → Röhre) sauber um die Kamera herum drehen, ohne dass das Ziel
+// durch die Kameraposition wandert.
+function lookAnglesOf(d, c, s) {
+  const lx = d.x * c + d.z * s, lz = -d.x * s + d.z * c
+  return { yaw: Math.atan2(lx, -lz), pitch: Math.atan2(d.y, Math.hypot(lx, lz)) }
+}
+function blendLookAngles(a, b, t) {
+  const dy = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw))
+  return { yaw: a.yaw + dy * t, pitch: a.pitch + (b.pitch - a.pitch) * t }
+}
+function lookDirFromAngles(ang, c, s) {
+  const cp = Math.cos(ang.pitch)
+  const lx = Math.sin(ang.yaw) * cp, ly = Math.sin(ang.pitch), lz = -Math.cos(ang.yaw) * cp
+  return { x: lx * c - lz * s, y: ly, z: lx * s + lz * c }
 }
 
 function nextStopFor(route, routePos, mode) {
@@ -47,6 +74,10 @@ export function createTrainWorld(canvas) {
   const shadowSize = (typeof window !== 'undefined' && window.innerWidth < 760) ? 1024 : 2048
   const env = createEnvironment(renderer, scene, { shadowSize })
   const streamer = new WorldStreamer(scene, M)
+  // Warmes Licht begleitet den Zug im Tunnel (nur dort aktiv)
+  const tunnelLight = new THREE.PointLight('#ffd7a0', 0, 70, 1.7)
+  tunnelLight.visible = false
+  scene.add(tunnelLight)
 
   // ---------- Geschwindigkeitsstreifen (kameragebunden) ----------
   const FX_COUNT = 96
@@ -208,9 +239,10 @@ export function createTrainWorld(canvas) {
     }
   }
 
-  function updateCamera(pose, st, cam, ratio, fx, nowSec, dt, isShowcase) {
+  function updateCamera(pose, st, cam, ratio, fx, nowSec, dt, isShowcase, tunnel = 0, portalT = null) {
     const c = Math.cos(pose.h), s = Math.sin(pose.h)
-    const toWorld = (x, y, z) => ({ x: pose.x + x * c - z * s, y, z: pose.z + x * s + z * c })
+    const py = pose.y || 0
+    const toWorld = (x, y, z) => ({ x: pose.x + x * c - z * s, y: py + y, z: pose.z + x * s + z * c })
     const aspect = camera.aspect
     const portrait = aspect < 0.82
     const reduce = !!st.reduceMotion
@@ -221,11 +253,19 @@ export function createTrainWorld(canvas) {
       const ahead = streamer.poseAt(worldS + CAMERA.cab.lookAhead)
       camera.position.set(p.x, p.y, p.z)
       camera.up.set(0, 1, 0)
-      camera.lookAt(ahead.x, CAMERA.cab.y - 9.2, ahead.z)
+      // Blick folgt dem Höhenprofil der Trasse (auf ebener Strecke wie bisher nach vorn unten)
+      camera.lookAt(ahead.x, (ahead.y || 0) + (CAMERA.cab.y - 9.2), ahead.z)
     } else if (cam === 'chase') {
       const ck = CAMERA.chase
-      const p = toWorld(ck.x, ck.y, ck.z)
-      const lk = toWorld(ck.look.x, ck.look.y, ck.look.z)
+      let camL = { x: ck.x, y: ck.y, z: ck.z }
+      let lookL = { x: ck.look.x, y: ck.look.y, z: ck.look.z }
+      if (tunnel > 0) {
+        // In der Röhre rückt die Kamera seitlich hinter die Zugspitze und bleibt im Querschnitt
+        camL = mix3(camL, { x: -2.2, y: 2.35, z: 9.5 }, tunnel)
+        lookL = mix3(lookL, { x: 0.05, y: 2.45, z: -12 }, tunnel)
+      }
+      const p = toWorld(camL.x, camL.y, camL.z)
+      const lk = toWorld(lookL.x, lookL.y, lookL.z)
       camera.position.set(p.x, p.y, p.z)
       camera.up.set(0, 1, 0)
       camera.lookAt(lk.x, lk.y, lk.z)
@@ -237,16 +277,37 @@ export function createTrainWorld(canvas) {
       const r = b.radius * orbit.zoom * (portrait ? 1.25 : 1)
       const ty = b.look.y + (portrait ? 0.45 : 0)
       const lx = b.look.x, lz = b.look.z
-      const cl = {
+      let cl = {
         x: lx + r * Math.cos(el) * Math.sin(az),
         y: ty + r * Math.sin(el),
         z: lz - r * Math.cos(el) * Math.cos(az),
       }
+      // Portalansicht bei der Einfahrt: Die Außenkamera blickt auf dem Weg zum Tunnel
+      // nach vorn auf Portal und Berg und dreht sich erst in der Röhre wieder zum Zug um.
+      // So erlebt man Portal und Höhenkamm auch in der Standard-Außenansicht.
+      const pa = (portalT && !isShowcase)
+        ? smoothstep(portalT.s0 - 270, portalT.s0 - 150, worldS) * (1 - smoothstep(portalT.s0 - 34, portalT.s0 - 10, worldS))
+        : 0
+      if (pa > 0.001) cl = mix3(cl, { x: -4.6, y: 5.0, z: -13.0 }, pa)
+      if (tunnel > 0) cl = mix3(cl, { x: -2.25, y: 2.55, z: -1.6 }, tunnel)
       const cp = toWorld(cl.x, cl.y, cl.z)
-      const lk = toWorld(lx, ty - (portrait ? 0.25 : 0.05), lz)
+      // Blickrichtung ausgehend von der normalen Außenansicht (zurück zum Zug)
+      const lkNorm = toWorld(lx, ty - (portrait ? 0.25 : 0.05), lz)
+      let ang = lookAnglesOf({ x: lkNorm.x - cp.x, y: lkNorm.y - cp.y, z: lkNorm.z - cp.z }, c, s)
+      if (pa > 0.001 && portalT) {
+        const tp = streamer.poseAt(portalT.s0 + 10)
+        const tgt = { x: tp.x, y: (tp.y || 0) + 3.2, z: tp.z }
+        ang = blendLookAngles(ang, lookAnglesOf({ x: tgt.x - cp.x, y: tgt.y - cp.y, z: tgt.z - cp.z }, c, s), pa)
+      }
+      if (tunnel > 0) {
+        // Außenansicht im Tunnel: schmale Frontansicht in der Röhre, Blick zurück zum Zug
+        const tgtT = toWorld(0.05, 2.3, 2.2)
+        ang = blendLookAngles(ang, lookAnglesOf({ x: tgtT.x - cp.x, y: tgtT.y - cp.y, z: tgtT.z - cp.z }, c, s), tunnel)
+      }
+      const dirW = lookDirFromAngles(ang, c, s)
       camera.position.set(cp.x, cp.y, cp.z)
       camera.up.set(0, 1, 0)
-      camera.lookAt(lk.x, lk.y, lk.z)
+      camera.lookAt(cp.x + dirW.x * 25, cp.y + dirW.y * 25, cp.z + dirW.z * 25)
     }
 
     // FOV: Brennweite öffnet sich bei hohem Tempo, beim ICE Spezial deutlich stärker
@@ -353,17 +414,30 @@ export function createTrainWorld(canvas) {
       trainView.setDoors(doorsVal)
     }
 
-    // Kamera
-    updateCamera(pose, st, camMode, ratio, fx, animSec, dtSmooth, isShowcase)
+    // Kamera (mit sicherer Führung durch Tunnel)
+    const tunnelBlend = tunnelBlendAt(streamer.plan, worldS)
+    let portalT = null
+    for (const t of streamer.plan?.tunnels || []) {
+      if (worldS > t.s0 - 270 && worldS <= t.s0 + 4) { portalT = t; break }
+    }
+    updateCamera(pose, st, camMode, ratio, fx, animSec, dtSmooth, isShowcase, tunnelBlend, portalT)
 
     // Cockpit-Anzeigen
     const eye = buildEyeState(st, route)
     trainView.update(frozenScene ? 0 : dtSmooth, eye, animSec)
     trainView.setSpecialFx(fx)
 
-    // Licht, Schatten, Himmel – folgen der Landschaftsregion an der Zugposition
+    // Licht, Schatten, Himmel – folgen der Landschaftsregion und der Trassenhöhe
     const fwd = { x: Math.sin(pose.h), y: 0, z: -Math.cos(pose.h) }
-    const focus = new THREE.Vector3(pose.x + fwd.x * 6, 2.2, pose.z + fwd.z * 6)
+    const focus = new THREE.Vector3(pose.x + fwd.x * 6, (pose.y || 0) + 2.2, pose.z + fwd.z * 6)
+    if (tunnelBlend > 0.01) {
+      tunnelLight.visible = true
+      tunnelLight.intensity = tunnelBlend * 52
+      tunnelLight.position.set(pose.x + fwd.x * 8, (pose.y || 0) + 4.4, pose.z + fwd.z * 8)
+    } else if (tunnelLight.visible) {
+      tunnelLight.visible = false
+      tunnelLight.intensity = 0
+    }
     if (curProfile && (nowSec - lastEnvT > 0.2 || frames < 2)) {
       lastEnvT = nowSec
       const envKey = curProfile._blend ? `${curProfile._blend[0]}|${curProfile._blend[1]}` : (curProfile.label || '')
@@ -394,6 +468,8 @@ export function createTrainWorld(canvas) {
     debug.worldS = worldS; debug.camMode = camMode; debug.chunks = streamer.chunks.size
     debug.quality = quality; debug.worldSpeed = visSpeed; debug.journey = journeyKey
     debug.ratio = ratio; debug.region = curProfile?.label || ''
+    debug.tunnel = tunnelBlend; debug.tunnelName = streamer.plan?.tunnelAt?.(worldS)?.name || ''
+    debug.poseY = pose.y || 0; debug.posePitch = pose.pitch || 0
   }
 
   function dispose() {
@@ -422,7 +498,8 @@ export function createTrainWorld(canvas) {
       worldS, doors: doorsVal, chunks: streamer.chunks.size, viewport: [cssW, cssH],
       region: streamer.plan ? streamer.profileAt(worldS + 40)?.label : '',
       totalM: streamer.align?.totalLen || 0, nChunks: streamer.align?.nChunks || 0,
-      leadIn: streamer.align?.leadIn || 0,
+      leadIn: streamer.align?.leadIn || 0, tunnel: debug.tunnel || 0, tunnelName: debug.tunnelName || '',
+      poseY: debug.poseY || 0, posePitch: debug.posePitch || 0,
     }),
     resetOrbit: () => { orbit = { yaw: 0, elev: 0, zoom: 1 } },
   }

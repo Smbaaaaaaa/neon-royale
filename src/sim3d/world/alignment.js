@@ -9,6 +9,7 @@ const LEAD_IN = 340
 const LEAD_OUT = 300
 const CURVE_LIMIT = 1 / 650 // kleinster Kurvenradius im Spiel (Meter)
 const BLEND_M = 620 // Übergangsbereich zwischen zwei Landschaftsregionen
+const MAX_GRADE = 22 / 1000 // stärkste Neigung im Spiel (22 ‰), gilt für 3D-Trasse und Fahrphysik
 
 /** Flussmitte (Bogenlänge) beim Querabstand d – dieselbe Formel nutzt der Streckenplan. */
 export function riverS(r, d) {
@@ -174,12 +175,29 @@ export function buildAlignment(line) {
     }
   }
 
-  // Bahnhofsbereiche und Brücken gerade halten
+  // Tunnel: Beginn als Abstand hinter einem Bahnhof, Länge in Metern.
+  // Der Bereich um Portal und Röhre wird gerade gehalten, damit Tor und Röhre exakt zur Trasse passen.
+  const tunnels = []
+  for (let ti = 0; ti < (line.tunnels || []).length; ti++) {
+    const t = line.tunnels[ti]
+    const idx = idxOfWp.get(t.near)
+    const st = idx != null ? stations[idx] : null
+    if (!st) throw new Error(`Tunnel ${t.name}: Bahnhof ${t.near} fehlt`)
+    const s0 = st.sM + t.start, s1 = s0 + t.length
+    if (s0 < st.sM + 60 || s1 > totalLen - 100) throw new Error(`Tunnel ${t.name}: Lage außerhalb der Strecke`)
+    tunnels.push({
+      id: 'tunnel-' + ti, name: t.name, near: t.near, s0, s1, length: t.length,
+      height: t.height ?? 46, fade: t.fade ?? 56, seed: hash((ti + 1) * 7.3 + totalLen * 0.01),
+    })
+  }
+
+  // Bahnhofsbereiche, Brücken und Tunnel gerade halten
   const straightRanges = stations.map(st => {
     const len = platformLengthFor(st)
     return [st.sM - 26, st.sM + len + 34]
   })
   for (const r of rivers) straightRanges.push([r.bridgeS0 - 12, r.bridgeS1 + 12])
+  for (const t of tunnels) straightRanges.push([t.s0 - 14, t.s1 + 14])
   for (let i = 0; i < nChunks; i++) {
     const a = i * CHUNK, b = a + CHUNK
     for (const [r0, r1] of straightRanges) {
@@ -204,7 +222,10 @@ export function buildAlignment(line) {
     const cp = chunkPoses[c], u = s - c * CHUNK
     const l = arcPoint(cp.kappa, u, 0)
     const w = localToWorld(cp, l.x, l.z)
-    return { x: w.x, z: w.z, h: cp.h + l.h }
+    return {
+      x: w.x, z: w.z, h: cp.h + l.h,
+      y: (cp.y ?? 0) + u * (cp.sinPitch ?? 0), pitch: cp.pitch ?? 0, grade: cp.grade ?? 0,
+    }
   }
   for (const st of stations) {
     const p = poseAt(st.sM)
@@ -264,35 +285,115 @@ export function buildAlignment(line) {
     return P
   }
 
-  // 8. Neigungsprofil aus den echten Bahnhofshöhen (für die Fahrphysik)
+  // 8. Sichtbares Höhenprofil – gemeinsam für 3D-Trasse und Fahrphysik
+  // Zielhöhen sind entweder ein eigenes Spiel-Höhenprofil der Strecke oder die echten
+  // Bahnhofshöhen. Weil die Strecke 1:10 verkürzt ist, werden die Zielhöhen gleichmäßig
+  // gestaucht, bis die stärkste Neigung höchstens 22 ‰ beträgt. Bahnsteige und
+  // Empfangsgebäude liegen in ebenen Abschnitten; dazwischen wird mit weichen Rampen
+  // und langen gleichmäßigen Neigungsstücken gefahren.
+  const rawTargets = stations.map(st =>
+    line.heightProfile && Number.isFinite(line.heightProfile[st.id])
+      ? line.heightProfile[st.id]
+      : st.ele - stations[0].ele)
+  const FLAT_BEFORE = 30
+  const flatAfterOf = (st) => {
+    const pl = platformLengthFor(st)
+    const buildingEnd = st.rank === 'metro' ? Math.min(pl * 0.74, 340) : st.rank === 'hbf' ? 204 : st.rank === 'bhf' ? 156 : 0
+    return Math.max(pl + 14, buildingEnd + 6)
+  }
+  // Die Rampen beginnen und enden auf Abschnittsgrenzen (64 m). Dadurch liegen alle
+  // Abschnitte mit Bahnsteig, Halle und Empfangsgebäude wirklich waagerecht.
+  const gaps = []
+  for (let i = 0; i < stations.length - 1; i++) {
+    const A = stations[i], B = stations[i + 1]
+    let startS = Math.ceil((A.sM + flatAfterOf(A)) / CHUNK) * CHUNK
+    let endS = Math.floor((B.sM - FLAT_BEFORE) / CHUNK) * CHUNK
+    if (endS - startS < CHUNK) {
+      startS = Math.ceil((A.sM + 10) / CHUNK) * CHUNK
+      endS = Math.floor((B.sM - 10) / CHUNK) * CHUNK
+    }
+    if (endS <= startS) { const m = Math.round((A.sM + B.sM) / (2 * CHUNK)) * CHUNK; startS = m; endS = m }
+    const L = Math.max(0, endS - startS)
+    const R = L > 0 ? Math.min(150, 0.32 * L) : 0
+    gaps.push({ i, sA: A.sM, sB: B.sM, startS, endS, L, R, dhRaw: rawTargets[i + 1] - rawTargets[i] })
+  }
+  // Echte Bahnhofshöhen: Wo eine reale Höhendifferenz im 1:10-Maßstab steiler als 22 ‰
+  // wäre, wird der betroffene Bahnhof auf die zulässige Höhe begrenzt. So bleibt das
+  // Profil über die ganze Strecke sichtbar, statt wegen eines kurzen Steilstücks überall flach zu werden.
+  const usesExplicitProfile = stations.every(st => line.heightProfile && Number.isFinite(line.heightProfile[st.id]))
+  const targets = usesExplicitProfile ? rawTargets.slice() : [rawTargets[0]]
+  if (!usesExplicitProfile) {
+    for (const g of gaps) {
+      const maxDelta = g.L > g.R + 1 ? MAX_GRADE * (g.L - g.R) * 0.995 : 0
+      targets.push(clamp(rawTargets[g.i + 1], targets[g.i] - maxDelta, targets[g.i] + maxDelta))
+    }
+  }
+  let maxPeakRaw = 0
+  for (const g of gaps) {
+    g.dhTarget = targets[g.i + 1] - targets[g.i]
+    if (g.L > g.R + 1) maxPeakRaw = Math.max(maxPeakRaw, Math.abs(g.dhTarget) / (g.L - g.R))
+  }
+  const heightScale = maxPeakRaw > MAX_GRADE ? MAX_GRADE / maxPeakRaw : 1
+  const heights = targets.map(h => h * heightScale)
+  for (const g of gaps) {
+    g.dh = heights[g.i + 1] - heights[g.i]
+    g.peak = g.L > g.R + 1 ? g.dh / (g.L - g.R) : 0
+  }
+  const gapAt = (s) => {
+    for (let i = 0; i < gaps.length; i++) if (s >= gaps[i].sA && s < gaps[i].sB) return gaps[i]
+    return null
+  }
+  function heightAt(s) {
+    if (s <= stations[0].sM) return heights[0]
+    if (s >= stations[stations.length - 1].sM) return heights[heights.length - 1]
+    const g = gapAt(s)
+    if (!g) return heights[0]
+    if (s <= g.startS) return heights[g.i]
+    if (s >= g.endS) return heights[g.i + 1]
+    const x = s - g.startS
+    const { peak, R, L } = g
+    if (x < R) {
+      const t = x / R
+      return heights[g.i] + peak * R * (t / 2 - Math.sin(Math.PI * t) / (2 * Math.PI))
+    }
+    if (x > L - R) {
+      const t = (L - x) / R
+      return heights[g.i + 1] - peak * R * (t / 2 - Math.sin(Math.PI * t) / (2 * Math.PI))
+    }
+    return heights[g.i] + peak * (R / 2 + (x - R))
+  }
+  // Jeder 64-m-Abschnitt ist eine starre, um seine Längsneigung gekippte Scheibe.
+  // So folgen Gleis, Gelände, Bahnhöfe und Bauwerke demselben Höhenprofil ohne Stufen.
+  // Abschnitte in Bahnhofsbereichen bleiben waagerecht, dazwischen wird die Neigung gesetzt.
+  let yAcc = heightAt(0)
+  let maxGrade = 0
+  for (let i = 0; i < nChunks; i++) {
+    const a = i * CHUNK, b = Math.min(totalLen, a + CHUNK), mid = (a + b) / 2
+    const g = gapAt(mid)
+    const inRamp = !!g && mid > g.startS && mid < g.endS
+    if (!inRamp) yAcc = heightAt(a)
+    const grade = inRamp ? clamp((heightAt(b) - yAcc) / Math.max(1, b - a), -MAX_GRADE, MAX_GRADE) : 0
+    const sinPitch = grade / Math.sqrt(1 + grade * grade)
+    chunkPoses[i].y = yAcc
+    chunkPoses[i].grade = grade
+    chunkPoses[i].pitch = Math.atan(grade)
+    chunkPoses[i].sinPitch = sinPitch
+    yAcc = inRamp ? yAcc + (b - a) * sinPitch : heightAt(b)
+    maxGrade = Math.max(maxGrade, Math.abs(grade))
+  }
+  for (const st of stations) st.y = heightAt(st.sM)
+
+  /** Maßgebende Neigung der 3D-Trasse an der Bogenlänge s (Meter/Meter). */
+  function gradeAtS(s) {
+    const c = clamp(Math.floor(s / CHUNK), 0, nChunks - 1)
+    return chunkPoses[c].grade
+  }
   const gradeStep = 0.25 // km
   const gCount = Math.max(2, Math.ceil(lengthKm / gradeStep) + 1)
   const grades = new Float32Array(gCount)
-  const eleAt = (km) => {
-    if (km <= 0) return stations[0].ele
-    for (let i = 1; i < stations.length; i++) {
-      if (km <= stations[i].km) {
-        const a = stations[i - 1], b = stations[i]
-        const t = (km - a.km) / Math.max(1e-6, b.km - a.km)
-        return lerp(a.ele, b.ele, smoothstep(0, 1, t))
-      }
-    }
-    return stations[stations.length - 1].ele
-  }
-  const raw = new Float32Array(gCount)
   for (let i = 0; i < gCount; i++) {
-    const km = i * gradeStep
-    const d = 0.12
-    // Höhen bleiben echte Meter, die Strecke ist 1:10 verkürzt → 10-faches reales Gefälle.
-    raw[i] = clamp((eleAt(km + d) - eleAt(km - d)) / (2 * d), -24, 24)
-  }
-  for (let i = 0; i < gCount; i++) {
-    let sum = 0, w = 0
-    for (let j = -3; j <= 3; j++) {
-      const k = clamp(i + j, 0, gCount - 1), ww = 4 - Math.abs(j)
-      sum += raw[k] * ww; w += ww
-    }
-    grades[i] = sum / w
+    const km = Math.min(i * gradeStep, lengthKm)
+    grades[i] = gradeAtS(firstStationS + km * 1000) * 1000
   }
   function gradientAtM(sM) {
     const km = clamp(sM / 1000, 0, lengthKm)
@@ -301,8 +402,8 @@ export function buildAlignment(line) {
   }
 
   return {
-    line, totalLen, nChunks, chunkPoses, stations, zones, rivers, idxOfWp,
-    poseAt, profileAt, gradientAtM, grades, gradeStep,
+    line, totalLen, nChunks, chunkPoses, stations, zones, rivers, tunnels, idxOfWp,
+    poseAt, profileAt, gradientAtM, gradeAtS, grades, gradeStep, heightAt, heights, heightScale, maxGrade,
     firstStationS, lastStationS, lengthKm, leadIn: stations[0].sM, leadOut: totalLen - lastStationS,
     endPose, scale: SCALE, chunk: CHUNK,
   }

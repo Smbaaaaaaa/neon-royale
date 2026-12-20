@@ -14,6 +14,95 @@ export function lakeDist(l, s, d) {
   return x * x + y * y
 }
 
+// ---------- Tunnel: Lage, Höhenkamm über der Röhre ----------
+// Die Röhre liegt in einem bewaldeten Höhenkamm. Direkt hinter dem Portal (GAP) beginnt
+// der Kamm in voller Breite über der Röhre; außerhalb der Röhre läuft der Hang seitlich
+// vor dem Portal aus. So bleibt die Portalöffnung frei und der Berg liegt trotzdem über der Röhre.
+export const TUNNEL_RIM = 5.2 // halbe Breite des Kamms über der Röhre (= Beginn der äußeren Geländebänder)
+export const TUNNEL_GAP = 0.6 // Abstand zwischen Portalwand und Beginn des Kamms
+const TUNNEL_INNER_RAMP = 72 // Länge, über die der Kamm hinter dem Portal seine volle Höhe erreicht
+const TUNNEL_SIDE_RAMP = 56 // Vorlauf des Hügelfußes neben dem Portal
+const TUNNEL_PORTAL_CREST = 10.6 // Höhe des Kamms am Portal (wird von der Portalwand verdeckt)
+const TUNNEL_SIDE_LATERAL = 30 // Querabstand, bis zu dem der Hügel neben dem Portal aufläuft
+export const TUNNEL_PORTAL_DEPTH = 1.7 // Dicke der Portalwand (halbe Tiefe = 0,85 m vor/nach der Portalfläche)
+// Wasserspiegel relativ zum örtlichen Gleis (Fluss bzw. See); das Flussbett liegt 4,4 m tiefer.
+export const WATER_RIVER_DROP = 1.66
+export const WATER_LAKE_DROP = 1.70
+
+/** Geländestützstellen eines Abschnitts im Bereich eines Tunnels (inklusive Portalvorder- und -rückseite). */
+export function tunnelTerrainColumns(t, cs, chunk) {
+  const out = []
+  const add = (s) => { const u = s - cs; if (u > 0.05 && u < chunk - 0.05) out.push(u) }
+  const a0 = t.s0 + TUNNEL_GAP, a1 = t.s1 - TUNNEL_GAP, hw = TUNNEL_PORTAL_DEPTH / 2
+  // Portalvorder- und -rückseite: außerhalb liegt normaler Boden, innerhalb der Kamm,
+  // dazwischen verdeckt die Portalwand die Naht.
+  add(t.s0 - hw); add(t.s0 + hw); add(t.s1 - hw); add(t.s1 + hw)
+  add(a0); add(a1)
+  for (const d of [7, 20, 38, 56, 72]) { add(a0 + d); add(a1 - d) }
+  add(t.s0 - 30); add(t.s1 + 30)
+  return out
+}
+
+/**
+ * Kammfläche über dem Gleis (|d| < 5,2 m): normaler Boden außerhalb des Tunnels, Kamm
+ * zwischen den Portalrückseiten; Felder in der Portalwand oder über die Naht werden ausgelassen.
+ */
+export function tunnelLidAllows(sA, sB, tunnels) {
+  // Toleranz größer als der Stützstellen-Mindestabstand (0,08 m): Portalstützstellen, die
+  // sehr dicht an einer 4-m-Rasterstütze liegen, werden zusammengefasst; die kleine
+  // Abweichung verschwindet in der 1,7 m dicken Portalwand.
+  const eps = 0.1, hw = TUNNEL_PORTAL_DEPTH / 2
+  for (const t of tunnels || []) {
+    if (sB <= t.s0 - hw + eps || sA >= t.s1 + hw - eps) continue // ganz außerhalb
+    if (sA >= t.s0 + hw - eps && sB <= t.s1 - hw + eps) return true // ganz auf dem Kamm
+    return false
+  }
+  return true
+}
+
+export function tunnelAt(plan, s, margin = 0) {
+  const list = plan?.tunnels || []
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i]
+    if (s >= t.s0 - margin && s <= t.s1 + margin) return t
+  }
+  return null
+}
+
+/** Höhe des Tunnel-Hügels über dem normalen Gelände an (s, d) in Metern. */
+export function tunnelHillAt(plan, s, d) {
+  const list = plan?.tunnels
+  if (!list || !list.length) return 0
+  const ad = Math.abs(d)
+  let best = 0
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i]
+    const fade = t.fade ?? 56
+    if (ad > fade || s < t.s0 - TUNNEL_SIDE_RAMP - 6 || s > t.s1 + TUNNEL_SIDE_RAMP + 6) continue
+    const a0 = t.s0 + TUNNEL_GAP, a1 = t.s1 - TUNNEL_GAP
+    const portalC = Math.min(0.5, TUNNEL_PORTAL_CREST / t.height)
+    let cover = 0, lateral = 1
+    if (s >= a0 && s <= a1) {
+      const inRamp = smoothstep(0, TUNNEL_INNER_RAMP, s - a0)
+      const outRamp = smoothstep(0, TUNNEL_INNER_RAMP, a1 - s)
+      cover = portalC + (1 - portalC) * Math.min(inRamp, outRamp)
+    } else if (ad > TUNNEL_RIM) {
+      if (s < a0) cover = portalC * smoothstep(t.s0 - TUNNEL_SIDE_RAMP, a0, s)
+      else cover = portalC * (1 - smoothstep(a1, t.s1 + TUNNEL_SIDE_RAMP, s))
+      // Neben dem Portal läuft der Hügel seitlich aus, statt als hohe Wand direkt am Gleis zu stehen.
+      lateral = smoothstep(TUNNEL_RIM + 1.0, TUNNEL_SIDE_LATERAL, ad)
+    }
+    if (cover <= 0 || lateral <= 0) continue
+    const cross = ad <= TUNNEL_RIM ? 1 : 1 - smoothstep(TUNNEL_RIM + 1.0, fade, ad)
+    // Natürliche Höhenschwankung des Kamms (deterministisch, an der Naht Kamm/Hang identisch)
+    const w1 = 0.5 + 0.5 * Math.sin(s * 0.011 + t.seed * 9.1)
+    const w2 = 0.5 + 0.5 * Math.sin(s * 0.027 + ad * 0.05 + t.seed * 4.7)
+    const relief = 0.86 + 0.24 * (0.62 * w1 + 0.38 * w2)
+    best = Math.max(best, t.height * cover * cross * lateral * relief)
+  }
+  return best
+}
+
 /** Wassereinfluss an (s, d): w = 0..1 (1 = Flussbett/Seemitte). */
 export function waterInfluence(plan, s, d) {
   let best = null
@@ -72,6 +161,8 @@ function buildPlan(lineId) {
     return { s0: st.sM - 44, s1: st.sM + pl + 46, pl, st }
   })
   const inStationZone = (s, margin = 0) => stationZones.some(z => s > z.s0 - margin && s < z.s1 + margin)
+  const tunnels = align.tunnels || []
+  const inTunnelZone = (s, margin = 0) => tunnels.some(t => s > t.s0 - margin && s < t.s1 + margin)
 
   // ---------- Siedlungen ----------
   const settlements = []
@@ -92,6 +183,8 @@ function buildPlan(lineId) {
     if (blockedByWater(o.sC, o.dC, o.Rs, o.Rd)) return false
     if (Math.abs(o.dC) + o.Rd > 450) return false
     const s0 = o.sC - o.Rs - 14, s1 = o.sC + o.Rs + 14
+    // Keine Häuser in Tunnel, Portal oder auf dem Tunnelhügel
+    if (tunnels.some(t => s1 > t.s0 - 28 && s0 < t.s1 + 28)) return false
     settlements.push({ ...o, s0, s1 })
     return true
   }
@@ -160,7 +253,7 @@ function buildPlan(lineId) {
   {
     let s = stations[0].sM + platformLengthFor(stations[0]) + 260
     while (s < total - 420) {
-      const ok = !inStationZone(s, 110)
+      const ok = !inStationZone(s, 110) && !inTunnelZone(s, 36)
         && rivers.every(r => s < r.bridgeS0 - 36 || s > r.bridgeS1 + 36)
         && lakes.every(l => lakeDist(l, s, 0) > 3 || Math.abs(s - l.sL) > l.rx + 120)
       if (ok) overpasses.push({ sM: s, angle: (rng() - 0.5) * 0.16, width: 7.4 })
@@ -182,7 +275,7 @@ function buildPlan(lineId) {
         const nearSettle = settlements.some(o => sT > o.s0 - 30 && sT < o.s1 + 30 && Math.abs(d - o.dC) < o.Rd + 40)
         const nearRiver = rivers.some(r => Math.abs(sT - riverS(r, d)) * Math.cos(r.angle) < r.width / 2 + 26)
         const nearLake = lakes.some(l => lakeDist(l, sT, d) < 1.5)
-        if (!nearSettle && !nearRiver && !nearLake && !inStationZone(sT, 60) && Math.abs(d) < 400) {
+        if (!nearSettle && !nearRiver && !nearLake && !inStationZone(sT, 60) && !inTunnelZone(sT, 40) && Math.abs(d) < 400) {
           turbines.push({ sM: sT, d, size: 0.82 + rng() * 0.38, yaw: rng() * 6.283 })
         }
       }
@@ -206,6 +299,7 @@ function buildPlan(lineId) {
       overpasses: overpasses.filter(o => o.sM > a - 14 && o.sM < b + 14),
       landmarks: landmarks.filter(l => l.sM > a - 70 && l.sM < b + 70),
       turbines: turbines.filter(t => t.sM >= a && t.sM < b),
+      tunnels: tunnels.filter(t => b > t.s0 - TUNNEL_SIDE_RAMP - 8 && a < t.s1 + TUNNEL_SIDE_RAMP + 8),
     }
     chunkCache.set(idx, data)
     return data
@@ -213,8 +307,8 @@ function buildPlan(lineId) {
 
   return {
     lineId, line, align, total, chunk: CHUNK,
-    stations, stationZones, settlements, rivers, lakes, landmarks, overpasses, turbines,
-    chunkData, inStationZone,
+    stations, stationZones, settlements, rivers, lakes, landmarks, overpasses, turbines, tunnels,
+    chunkData, inStationZone, inTunnelZone, tunnelAt: (s, margin = 0) => tunnelAt({ tunnels }, s, margin),
     profileAt: align.profileAt,
     poseAt: align.poseAt,
     gradientAtM: align.gradientAtM,

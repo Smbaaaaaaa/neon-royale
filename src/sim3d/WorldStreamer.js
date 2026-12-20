@@ -51,8 +51,11 @@ export class WorldStreamer {
       plan: this.plan, align, M: this.M, kit: this.kit,
       line: this.plan.line, themeName: this.themeName, seed: this.seed,
     })
-    group.position.set(pose.x, 0, pose.z)
+    // Abschnitte sind starre, um die Längsneigung gekippte Scheiben: erst neigen, dann drehen.
+    group.position.set(pose.x, pose.y ?? 0, pose.z)
+    group.rotation.order = 'YXZ'
     group.rotation.y = -pose.h
+    group.rotation.x = pose.pitch ?? 0
     this.scene.add(group)
     this.chunks.set(idx, { index: idx, start, kappa: pose.kappa, pose, group, rotors: group.userData.rotors || [] })
   }

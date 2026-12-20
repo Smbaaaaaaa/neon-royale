@@ -1,6 +1,6 @@
 // Geländehöhe und Landbedeckung entlang der Strecke (deterministisch, weltbezogen).
 // Reines JS – wird von Weltabschnitten, Gebäuden und Prüfskripten genutzt.
-import { waterInfluence } from './plan.js'
+import { waterInfluence, tunnelHillAt } from './plan.js'
 import { clamp, lerp, smoothstep, fbm2, hash, mixHex, shadeHex } from './noise.js'
 
 // Geländehöhe relativ zum Gleis (Gleis liegt bei y = 0, Untergrund bei -0.5).
@@ -23,6 +23,10 @@ export function terrainY(plan, P, s, d, wx, wz) {
   // Flüsse und Seen schneiden sich ins Gelände ein (auch unter Brücken hindurch)
   const w = waterInfluence(plan, s, d)
   if (w) y = lerp(y, -w.depth, w.w)
+  // Tunnelhügel: Der Kamm liegt über der Röhre und läuft an den Portalen seitlich aus.
+  // Dieselbe Funktion nutzen die äußeren Geländebänder und die Kammfläche über dem Gleis.
+  const th = tunnelHillAt(plan, s, d)
+  if (th > 0) y += th
   return y
 }
 
@@ -35,12 +39,22 @@ export function landColor(plan, P, s, d, wx, wz, y, seed) {
   if (w && w.w > 0.32) {
     return w.w > 0.7 ? shadeHex('#6f6c58', 0.72) : mixHex('#a39a80', '#7b7a5e', hash(wx * 0.07 + wz * 0.05))
   }
+  // Tunnelhügel: Wald und Wiese auf dem Kamm, damit Kamm und Hang nahtlos zusammenwirken
+  const th = tunnelHillAt(plan, s, d)
+  let hillCol = null
+  if (th > 0.4) {
+    const n = fbm2(wx * 0.006 + 3.7, wz * 0.006 + 8.9, 3)
+    const v = 0.88 + 0.22 * hash(wx * 0.041 + wz * 0.037)
+    const base = mixHex(P.grass[Math.floor(hash(wx * 0.02 + 1.3) * P.grass.length) % P.grass.length], P.forest, clamp(0.28 + n * 0.55, 0, 0.86))
+    hillCol = shadeHex(base, v)
+  }
   // Fels und Schnee in den Alpen
   if (P.hillAmp > 120) {
     const v = 0.9 + 0.2 * hash(wx * 0.031 + wz * 0.027)
     if (y > 150) return shadeHex(mixHex(ROCK_D, SNOW, smoothstep(152, 218, y)), v)
     if (y > 76) return shadeHex(mixHex(mixHex('#4c5c45', '#6b7357', 0.3), ROCK, smoothstep(76, 134, y)), v)
   }
+  if (hillCol) return hillCol
   const hb = hash(wx * 0.0011 + 4.2) * 0.5 + hash(wz * 0.0011 + 9.4) * 0.5
   const forestField = clamp(((fbm2(wx * 0.00095 + 13.1 + seed * 0.7, wz * 0.00095 + 7.7 - seed * 0.3, 4) - 0.5) * 2.4) + 0.5, 0, 1)
   const forestThr = 1 - clamp(P.forestShare, 0, 0.9) * 0.86

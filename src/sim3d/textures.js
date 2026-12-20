@@ -256,6 +256,20 @@ export function makeStationTitleTexture(name) {
   return canvasTexture(c)
 }
 
+export function makeTunnelSignTexture(name) {
+  const { c, ctx } = makeCanvas(1024, 160)
+  ctx.fillStyle = '#132433'; ctx.fillRect(0, 0, 1024, 160)
+  ctx.strokeStyle = 'rgba(255,210,49,0.85)'; ctx.lineWidth = 6; ctx.strokeRect(9, 9, 1006, 142)
+  const label = (name || 'TUNNEL').toUpperCase()
+  let fs = 104
+  ctx.font = `800 ${fs}px ${FONT_COND}`
+  while (ctx.measureText(label).width > 900 && fs > 40) { fs -= 4; ctx.font = `800 ${fs}px ${FONT_COND}` }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillText(label, 516, 88)
+  ctx.fillStyle = '#f7f4ea'; ctx.fillText(label, 512, 84)
+  return canvasTexture(c)
+}
+
 export function makeGlowTexture() {
   const { c, ctx } = makeCanvas(128, 128)
   const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64)

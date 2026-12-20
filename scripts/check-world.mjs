@@ -2,7 +2,8 @@
 // Aufruf: node scripts/check-world.mjs
 import { LINES, STATIONS, LINE_REAL_KM, projectGeo, SCALE } from '../src/sim3d/world/geo.js'
 import { getAlignment, platformLengthFor } from '../src/sim3d/world/alignment.js'
-import { getRoutePlan, RANK_RADIUS, riverS } from '../src/sim3d/world/plan.js'
+import { getRoutePlan, RANK_RADIUS, riverS, tunnelAt, tunnelHillAt, tunnelTerrainColumns, tunnelLidAllows, TUNNEL_RIM, TUNNEL_GAP, TUNNEL_PORTAL_DEPTH, WATER_RIVER_DROP, WATER_LAKE_DROP } from '../src/sim3d/world/plan.js'
+import { terrainY } from '../src/sim3d/world/surface.js'
 import { REGIONS } from '../src/sim3d/world/regions.js'
 
 let failures = 0
@@ -10,7 +11,7 @@ const fail = (msg) => { failures++; console.error('  FEHLER: ' + msg) }
 const ok = (cond, msg) => { if (!cond) fail(msg) }
 const finite = (v) => typeof v === 'number' && Number.isFinite(v)
 
-const MAX_GRADE = 24 + 1e-6
+const MAX_GRADE = 22 + 1e-6 // ‰, Obergrenze für sichtbare Trasse und Fahrphysik
 const CURVE_LIMIT = 1 / 650 + 1e-9
 const STATION_RANK = new Set(['metro', 'hbf', 'bhf', 'halt'])
 
@@ -33,7 +34,8 @@ const singleSideCities = []
 for (const line of Object.values(LINES)) {
   const a = getAlignment(line.id)
   const p = getRoutePlan(line.id)
-  console.log(`\nStrecke ${line.id} (${line.name}): ${a.lengthKm.toFixed(2)} km im Spiel, real ca. ${LINE_REAL_KM[line.id]} km, ${a.stations.length} Halte, ${a.nChunks} Abschnitte, ${p.settlements.length} Siedlungen, ${p.rivers.length} Flüsse, ${p.turbines.length} Windräder, ${p.overpasses.length} Überführungen`)
+  console.log(`\nStrecke ${line.id} (${line.name}): ${a.lengthKm.toFixed(2)} km im Spiel, real ca. ${LINE_REAL_KM[line.id]} km, ${a.stations.length} Halte, ${a.nChunks} Abschnitte, ${p.settlements.length} Siedlungen, ${p.rivers.length} Flüsse, ${p.turbines.length} Windräder, ${p.overpasses.length} Überführungen, ${a.tunnels.length} Tunnel`)
+  console.log(`  Höhenprofil: max. Neigung ${(a.maxGrade * 1000).toFixed(2)} ‰, größte Höhe ${Math.max(...a.heights).toFixed(1)} m, Endhöhe ${a.heights[a.heights.length - 1].toFixed(1)} m`)
 
   // Bahnhofsfolge
   const ids = line.waypoints.filter(w => typeof w === 'string')
@@ -76,7 +78,36 @@ for (const line of Object.values(LINES)) {
   }
   let maxG = 0
   for (const g of a.grades) { maxG = Math.max(maxG, Math.abs(g)); ok(finite(g), 'Gradient nicht endlich') }
-  ok(maxG <= MAX_GRADE, `Neigung überschreitet ±24 ‰ (${maxG.toFixed(1)} ‰)`)
+  ok(maxG <= MAX_GRADE, `Neigung überschreitet ±22 ‰ (${maxG.toFixed(2)} ‰)`)
+  ok(a.maxGrade * 1000 <= MAX_GRADE, `sichtbare Trasse überschreitet ±22 ‰ (${(a.maxGrade * 1000).toFixed(2)} ‰)`)
+
+  // Sichtbares Höhenprofil: 3D-Trasse, Fahrphysik und Bahnhöfe passen zusammen
+  for (let s = 0; s <= a.totalLen; s += 20) {
+    const pose = a.poseAt(s)
+    ok(finite(pose.y) && finite(pose.pitch) && finite(pose.grade), `Höhenlage bei s=${s} ungültig`)
+    ok(Math.abs(pose.pitch) <= Math.atan(22 / 1000) + 1e-6, `Längsneigung bei s=${s} zu steil`)
+    ok(Math.abs(a.gradeAtS(s)) <= 22 / 1000 + 1e-6, `Abschnittsneigung bei s=${s} zu steil`)
+  }
+  let maxSeam = 0
+  for (let i = 1; i < a.nChunks; i++) {
+    const s = i * a.chunk
+    const step = Math.abs(a.poseAt(s + 0.001).y - a.poseAt(s - 0.001).y)
+    maxSeam = Math.max(maxSeam, step)
+    ok(step < 0.01, `Höhensprung an Abschnittsgrenze ${i} (${(step * 1000).toFixed(1)} mm)`)
+  }
+  for (let i = 0; i < a.grades.length; i++) {
+    const km = Math.min(i * a.gradeStep, a.lengthKm)
+    const direct = a.gradeAtS(a.firstStationS + km * 1000) * 1000
+    ok(Math.abs(a.grades[i] - direct) < 0.02, `Fahrphysik-Neigung bei km ${km} weicht von der Trasse ab`)
+  }
+  for (const st of a.stations) {
+    ok(finite(st.y), `${st.id}: Spielhöhe fehlt`)
+    ok(Math.abs(a.poseAt(st.sM).y - st.y) < 0.05, `${st.id}: Trassenhöhe weicht von der Bahnhofshöhe ab`)
+    const pl = platformLengthFor(st)
+    for (let ds = -18; ds <= pl + 4; ds += 6) {
+      ok(Math.abs(a.gradeAtS(st.sM + ds)) < 1e-9, `${st.id}: Bahnsteig bei ${ds} m nicht waagerecht`)
+    }
+  }
 
   // Landschaftsprofil an jeder Stelle der Strecke
   for (let s = 0; s <= a.totalLen; s += 50) {
@@ -141,12 +172,88 @@ for (const line of Object.values(LINES)) {
     ok(p.chunkData(oc).overpasses.some(x => x.sM === o.sM), 'Überführung fehlt in ihrem Abschnitt')
   }
   for (const l of p.landmarks) ok(l.sM > 0 && l.sM < a.totalLen && finite(l.d), 'Wahrzeichen außerhalb der Strecke')
-  for (const t of p.turbines) ok(t.sM > 0 && t.sM < a.totalLen && Math.abs(t.d) < 420, 'Windrad außerhalb des Geländestreifens')
+  for (const t of p.turbines) ok(t.sM > 0 && t.sM < a.totalLen && Math.abs(t.d) < 420, 'Windrad außerhalb des Geländestreifs')
+
+  // Wasserflächen folgen der angehobenen Trasse: Der Spiegel muss über dem Flussbett bzw.
+  // Seegrund liegen und unter dem Gleis bleiben (sonst wären Flüsse und Seen unsichtbar).
+  for (const r of p.rivers) {
+    const sC = (r.bridgeS0 + r.bridgeS1) / 2
+    const P = p.profileAt(sC), w = p.worldAtSD(sC, 0)
+    const bed = terrainY(p, P, sC, 0, w.x, w.z)
+    ok(-WATER_RIVER_DROP > bed + 0.5, `Fluss ${r.name}: Wasserspiegel liegt nicht über dem Flussbett (${bed.toFixed(2)} m)`) //
+    ok(-WATER_RIVER_DROP < -0.9, `Fluss ${r.name}: Wasserspiegel zu hoch über dem Gleis`)
+    ok(finite(a.poseAt(sC).y), `Fluss ${r.name}: keine Trassenhöhe am Fluss`)
+  }
+  for (const l of p.lakes) {
+    const P = p.profileAt(l.sL), w = p.worldAtSD(l.sL, l.d)
+    const bed = terrainY(p, P, l.sL, l.d, w.x, w.z)
+    ok(-WATER_LAKE_DROP > bed + 0.5, `See ${l.name}: Wasserspiegel liegt nicht über dem Seegrund (${bed.toFixed(2)} m)`) //
+    ok(-WATER_LAKE_DROP < -0.9, `See ${l.name}: Wasserspiegel zu hoch über dem Gleis`)
+  }
+
+  // Tunnel: Lage, Geradehaltung, Bau in jedem Abschnitt, Höhenkamm über der Röhre, freie Portale
+  ok(a.tunnels.length === (line.tunnels || []).length, 'nicht alle Tunnel der Strecke wurden angelegt')
+  for (const t of a.tunnels) {
+    ok(typeof t.name === 'string' && t.name.length > 3, 'Tunnel ohne Namen')
+    ok(t.s1 - t.s0 >= 500, `Tunnel ${t.name}: zu kurz (${(t.s1 - t.s0).toFixed(0)} m)`)
+    ok(t.s0 > a.leadIn + 200 && t.s1 < a.lastStationS - 200, `Tunnel ${t.name}: liegt nicht zwischen den Bahnhöfen`)
+    for (const st of a.stations) ok(st.sM < t.s0 - 200 || st.sM > t.s1 + 120, `Tunnel ${t.name}: zu nah am Bahnhof ${st.id}`)
+    ok(p.settlements.every(o => o.s1 < t.s0 - 20 || o.s0 > t.s1 + 20), `Tunnel ${t.name}: Siedlung im Tunnelbereich`)
+    ok(p.overpasses.every(o => o.sM < t.s0 - 30 || o.sM > t.s1 + 30), `Tunnel ${t.name}: Überführung im Tunnelbereich`)
+    ok(p.rivers.every(r => r.bridgeS1 < t.s0 - 10 || r.bridgeS0 > t.s1 + 10), `Tunnel ${t.name}: Brücke im Tunnelbereich`)
+    ok(p.turbines.every(x => x.sM < t.s0 - 20 || x.sM > t.s1 + 20), `Tunnel ${t.name}: Windrad im Tunnelbereich`)
+    const c0 = Math.floor((t.s0 - 14) / a.chunk), c1 = Math.floor((t.s1 + 14) / a.chunk)
+    for (let c = c0; c <= c1; c++) ok(a.chunkPoses[c].kappa === 0, `Tunnel ${t.name}: Abschnitt ${c} ist nicht gerade`)
+    for (let c = Math.floor(t.s0 / a.chunk); c <= Math.floor(t.s1 / a.chunk); c++) {
+      ok(p.chunkData(c).tunnels.some(x => x.id === t.id), `Tunnel ${t.name}: fehlt in Abschnitt ${c}`)
+    }
+    const sMid = (t.s0 + t.s1) / 2
+    const r0 = Math.max(t.s0, Math.ceil(t.s0 / a.chunk) * a.chunk), r1 = Math.min(t.s1, Math.floor(t.s1 / a.chunk) * a.chunk)
+    for (let s = r0; s <= r1 + 0.01; s += 10) {
+      ok(tunnelAt(p, s)?.id === t.id, `Tunnel ${t.name}: nicht durchgehend an s=${s.toFixed(0)}`)
+    }
+    ok(tunnelHillAt(p, sMid, 0) > 12, `Tunnel ${t.name}: zu wenig Berg über der Röhre (${tunnelHillAt(p, sMid, 0).toFixed(1)} m)`)
+    // Kamm und äußerer Hang müssen am Rand (TUNNEL_RIM) nahtlos aneinander anschließen
+    ok(Math.abs(tunnelHillAt(p, sMid, TUNNEL_RIM + 0.01) - tunnelHillAt(p, sMid, TUNNEL_RIM - 0.01)) < 0.01, `Tunnel ${t.name}: Sprung zwischen Kamm und Hang`)
+    for (let s = t.s0 + TUNNEL_GAP; s <= t.s1 - TUNNEL_GAP + 0.01; s += 20) {
+      const h = tunnelHillAt(p, s, 0)
+      ok(h > 7.8, `Tunnel ${t.name}: Kamm liegt bei s=${s.toFixed(0)} nicht über der Röhre (${h.toFixed(1)} m)`)
+    }
+    ok(tunnelHillAt(p, t.s0 - 4, 0) === 0, `Tunnel ${t.name}: Kamm versperrt die Einfahrt`)
+    ok(tunnelHillAt(p, t.s1 + 4, 0) === 0, `Tunnel ${t.name}: Kamm versperrt die Ausfahrt`)
+    ok(tunnelHillAt(p, sMid, (t.fade ?? 56) + 8) === 0, `Tunnel ${t.name}: Hügel reicht zu weit`)
+    // Geländefläche im Korridor |d| < 5,2 m: normaler Boden bis zur Portalvorderkante, Wanddicke
+    // (1,7 m) verdeckt, dahinter durchgehend Kamm bis zur Ausfahrt, danach wieder Boden.
+    const hwP = TUNNEL_PORTAL_DEPTH / 2
+    const spans = []
+    for (let c = Math.floor((t.s0 - 80) / a.chunk); c <= Math.floor((t.s1 + 80) / a.chunk); c++) {
+      const cs = c * a.chunk
+      const us = [0, 16, 32, 48, 64, ...tunnelTerrainColumns(t, cs, a.chunk)].sort((x, y) => x - y)
+      const uu = []
+      for (const u of us) if (!uu.length || u - uu[uu.length - 1] > 0.08) uu.push(u)
+      for (let i = 0; i < uu.length - 1; i++) {
+        const sA = cs + uu[i], sB = cs + uu[i + 1]
+        if (sB > t.s0 - 80 && sA < t.s1 + 80 && tunnelLidAllows(sA, sB, p.tunnels)) spans.push([sA, sB])
+      }
+    }
+    const covered = (s) => spans.some(([x, y]) => s >= x - 1e-6 && s <= y + 1e-6)
+    for (let s = t.s0 - 70; s < t.s0 - hwP - 0.01; s += 0.5) ok(covered(s), `Tunnel ${t.name}: Geländelücke vor dem Portal bei s=${s.toFixed(1)}`)
+    for (let s = t.s0 + hwP + 0.01; s <= t.s1 - hwP - 0.01; s += 0.5) ok(covered(s), `Tunnel ${t.name}: Kammfläche fehlt bei s=${s.toFixed(1)}`)
+    for (let s = t.s1 + hwP + 0.02; s <= t.s1 + 70; s += 0.5) ok(covered(s), `Tunnel ${t.name}: Geländelücke nach dem Portal bei s=${s.toFixed(1)}`)
+    ok(!tunnelLidAllows(t.s0 - hwP + 0.05, t.s0 + hwP - 0.05, p.tunnels), `Tunnel ${t.name}: Fläche in der Torwand`)
+    // Neben dem Portal darf kein hoher Geländekeil direkt am Gleis stehen; der Hügel läuft seitlich aus.
+    for (const side of [-1, 1]) {
+      for (const s of [t.s0 - 30, t.s0 - 12, t.s1 + 12, t.s1 + 30]) {
+        ok(tunnelHillAt(p, s, side * (TUNNEL_RIM + 1.0)) < 0.6, `Tunnel ${t.name}: zu steile Geländewand neben dem Portal bei s=${s.toFixed(0)}`)
+      }
+      ok(tunnelHillAt(p, t.s0 - 20, side * 40) > 1.0, `Tunnel ${t.name}: Hügel läuft neben dem Portal nicht aus`)
+    }
+  }
 
   // Abschnittsdaten: Stichprobe über die ganze Strecke
   for (let idx = 0; idx < a.nChunks; idx += Math.max(1, Math.floor(a.nChunks / 40))) {
     const d = p.chunkData(idx)
-    ok(Array.isArray(d.stations) && Array.isArray(d.settlements) && Array.isArray(d.bridgeRivers) && Array.isArray(d.overpasses) && Array.isArray(d.landmarks) && Array.isArray(d.turbines), `Abschnitt ${idx}: Daten unvollständig`)
+    ok(Array.isArray(d.stations) && Array.isArray(d.settlements) && Array.isArray(d.bridgeRivers) && Array.isArray(d.overpasses) && Array.isArray(d.landmarks) && Array.isArray(d.turbines) && Array.isArray(d.tunnels), `Abschnitt ${idx}: Daten unvollständig`)
   }
 }
 

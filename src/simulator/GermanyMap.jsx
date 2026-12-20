@@ -1,11 +1,13 @@
 import { ROUTES, GERMANY_PATH } from './data.js'
 
-function Pill({ x, y, text, below }) {
+function Pill({ x, y, text, below, right }) {
   const w = Math.max(46, text.length * 6.15 + 20), h = 18
   const cx = Math.max(w / 2 + 6, Math.min(400 - w / 2 - 6, x))
-  const ty = below ? y + 13 : y - h - 12
+  let px = cx - w / 2
+  let ty = below ? y + 13 : y - h - 12
+  if (right) { px = Math.min(400 - w - 6, x + 12); ty = y - h - 16 }
   return (
-    <g transform={`translate(${cx - w / 2},${ty})`}>
+    <g transform={`translate(${px},${ty})`}>
       <rect width={w} height={h} rx="4" fill="rgba(7,16,24,0.94)" stroke="rgba(255,210,49,0.65)" />
       <text x={w / 2} y="12.3" textAnchor="middle" fontFamily="'Barlow Condensed', 'Arial Narrow', sans-serif" fontWeight="700" fontSize="10.5" letterSpacing="0.3" fill="#ffd231">{text}</text>
     </g>
@@ -15,7 +17,7 @@ function Pill({ x, y, text, below }) {
 export default function GermanyMap({ route }) {
   const stations = route.stations
   const first = stations[0], last = stations[stations.length - 1]
-  const endBelow = route.id !== 'nord-sued'
+  const endBelow = route.id !== 'nord-sued' && route.id !== 'muenchen-alpen'
   return (
     <svg viewBox="0 0 400 450" className="dbs-map" role="img" aria-label={`Karte von Deutschland mit der Strecke ${route.name}`}>
       <defs>
@@ -58,7 +60,7 @@ export default function GermanyMap({ route }) {
         <animateMotion dur="6.5s" repeatCount="indefinite" path={route.mapPath} />
       </circle>
       <Pill x={first.map[0]} y={first.map[1]} text={`Start · ${route.fromShort}`} below={first.map[1] < 120 || route.id === 'nord-sued' || route.id === 'berlin-koeln'} />
-      <Pill x={last.map[0]} y={last.map[1]} text={`Ziel · ${route.toShort}`} below={endBelow} />
+      <Pill x={last.map[0]} y={last.map[1]} text={`Ziel · ${route.toShort}`} below={endBelow} right={route.id === 'muenchen-alpen'} />
       {/* Nordpfeil */}
       <g transform="translate(372,36)" opacity="0.65">
         <path d="M0 -13 L5 4 L0 1 L-5 4 Z" fill="#9fb5c6" />

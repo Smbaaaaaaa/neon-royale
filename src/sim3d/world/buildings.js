@@ -351,6 +351,8 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
       const rr = mulberry32((o.seed * 733 + chunk.index * 31 + 5) | 0)
       const gy = Math.min(groundAt(o.sC, o.dC), groundAt(o.sC + 10, o.dC), groundAt(o.sC - 10, o.dC), groundAt(o.sC, o.dC + 12), groundAt(o.sC, o.dC - 12))
       const gyMax = Math.max(groundAt(o.sC, o.dC), groundAt(o.sC + 10, o.dC), groundAt(o.sC - 10, o.dC), groundAt(o.sC, o.dC + 12), groundAt(o.sC, o.dC - 12))
+      // In den Alpen keine Höfe auf hohen Lagen oder steilen Hängen
+      if (P.hillAmp > 120 && (gyMax > 12 || gyMax - gy > 4.5)) continue
       const p = arcPoint(kappa, o.sC - cs, o.dC)
       const yaw = -p.h + (o.side < 0 ? Math.PI : 0) + (rr() - 0.5) * 0.25
       const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x, gyMax + 0.1, p.z)
@@ -380,11 +382,19 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
         const h0 = rr(), h1 = rr(), h2 = rr(), h3 = rr(), h4 = rr(), h5 = rr(), h6 = rr()
         const edgeFall = 1 - 0.45 * Math.pow(e, 1.5)
         const dens = (o.density ?? 0.6) * edgeFall * (o.kind === 'city' ? (0.62 + 0.5 * (P.settleDensity ?? 0.5)) : 0.8)
+        // Gelände am Bauplatz prüfen: Auf hohen Lagen und steilen Hängen über dem Gleis
+        // wird nicht gebaut (sonst stehen Häuserreihen wie Treppen am Berg, besonders in den Alpen).
+        const p = arcPoint(kappa, sCell - cs, dCell)
+        const g1 = groundAt(sCell, dCell)
+        const gN = groundAt(sCell, dCell + 8 * (o.side || 1)), gS = groundAt(sCell, dCell - 8 * (o.side || 1))
+        const gE = groundAt(sCell + 8, dCell), gW = groundAt(sCell - 8, dCell)
+        const gMin = Math.min(g1, gN, gS, gE, gW), gMax = Math.max(g1, gN, gS, gE, gW)
+        const alpine = P.hillAmp > 120
+        if (g1 > (alpine ? 12 : 38) || gMax - gMin > (alpine ? 4.5 : 9)) continue
         // Kirche im Ortszentrum
         const isVillage = o.kind === 'village' || o.kind === 'hamlet'
         if (isVillage && i === 0 && j === 0 && h0 < (P.church ?? 0.8)) {
-          const gyC = groundAt(sCell, dCell)
-          const p = arcPoint(kappa, sCell - cs, dCell)
+          const gyC = g1
           const m = new THREE.Matrix4().makeRotationY(-p.h + (o.side < 0 ? Math.PI : 0)).setPosition(p.x, gyC, p.z)
           addFoundation(solid, M, m, 10, 20, gyC - 2, gyC + 0.3)
           addChurch(solid, M, m, rr, { wall: S.walls[Math.floor(h3 * S.walls.length)], roof: S.roofs[Math.floor(h4 * S.roofs.length)], style: styleProf, towerH: o.kind === 'village' ? 21 + h5 * 7 : 16 + h5 * 5 })
@@ -392,11 +402,6 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
         }
         if (h0 > dens) continue
         if (isVillage && i === 0 && j === 0) continue
-        const p = arcPoint(kappa, sCell - cs, dCell)
-        const g1 = groundAt(sCell, dCell)
-        const gN = groundAt(sCell, dCell + 8 * (o.side || 1)), gS = groundAt(sCell, dCell - 8 * (o.side || 1))
-        const gE = groundAt(sCell + 8, dCell), gW = groundAt(sCell - 8, dCell)
-        const gMin = Math.min(g1, gN, gS, gE, gW), gMax = Math.max(g1, gN, gS, gE, gW)
         const faceRight = o.side < 0 ? Math.PI : 0
         let yaw = -p.h + faceRight + (h1 - 0.5) * 0.22
         if (h2 < 0.24 && o.kind !== 'city') yaw += Math.PI / 2

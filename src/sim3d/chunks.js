@@ -8,14 +8,16 @@ import {
 } from './geometry.js'
 import { addStationChunk } from './station.js'
 import { addSettlementChunk } from './world/buildings.js'
-import { addBridgeChunk, addOverpassChunk } from './world/structures.js'
+import { addBridgeChunk, addOverpassChunk, addTunnelChunk } from './world/structures.js'
 import { terrainY, landColor, forestAt } from './world/surface.js'
-import { waterInfluence } from './world/plan.js'
+import { waterInfluence, tunnelAt, tunnelHillAt, tunnelTerrainColumns, tunnelLidAllows, TUNNEL_RIM } from './world/plan.js'
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0)
-// Geländebänder: fein am Gleis, grob in der Ferne (bis ~870 m je Seite)
-const TERRAIN_BANDS = [3.0, 6.5, 11.5, 18, 27, 39, 55, 76, 104, 140, 186, 246, 324, 420, 540, 690, 870]
+// Geländebänder: außen beginnend am Rand der Kammfläche (5,2 m), fein am Gleis, grob in der Ferne
+// (bis ~870 m je Seite). Die Kammfläche schließt das Band zwischen -5,2 m und +5,2 m.
+const TERRAIN_BANDS = [5.2, 7.2, 10, 14, 19.5, 27, 39, 55, 76, 104, 140, 186, 246, 324, 420, 540, 690, 870]
 const TERRAIN_U = 4
+const LID_ACROSS = [-TUNNEL_RIM, -TUNNEL_RIM * 0.5, 0, TUNNEL_RIM * 0.5, TUNNEL_RIM]
 
 function worldOf(chunk, u, d) {
   const p = arcPoint(chunk.kappa, u, d)
@@ -39,28 +41,54 @@ function terrainQuad(kappa, uA, uB, dA, dB, y00, y10, y01, y11, color) {
 }
 
 // ---------- Gelände ----------
+// Zusätzliche Querspalten an Tunnelportalen und im Tunnel, damit der Höhenkamm über der
+// Röhre exakt an den Portalwänden beginnt und außen wie innen dieselben Stützstellen hat.
+function terrainColumns(chunk, data) {
+  const cs = chunk.start
+  const vals = [0, CHUNK / TERRAIN_U, (CHUNK * 2) / TERRAIN_U, (CHUNK * 3) / TERRAIN_U, CHUNK]
+  const add = (s) => { const u = s - cs; if (u > 0.05 && u < CHUNK - 0.05) vals.push(u) }
+  for (const t of data.tunnels || []) {
+    for (const u of tunnelTerrainColumns(t, cs, CHUNK)) vals.push(u)
+  }
+  vals.sort((a, b) => a - b)
+  const out = []
+  for (const v of vals) if (!out.length || v - out[out.length - 1] > 0.08) out.push(v)
+  if (out[0] > 0.001) out.unshift(0)
+  if (CHUNK - out[out.length - 1] > 0.001) out.push(CHUNK)
+  return out
+}
+
 function addTerrain(group, chunk, ctx, P, seed) {
   const { plan } = ctx
   const kappa = chunk.kappa, cs = chunk.start
+  const data = plan.chunkData(chunk.index)
+  const cols = terrainColumns(chunk, data)
   const geos = []
   const hAt = (u, d) => {
     const w = worldOf(chunk, u, d)
     return terrainY(plan, P, cs + u, d, w.x, w.z)
   }
-  for (const side of [-1, 1]) {
-    for (let si = 0; si < TERRAIN_U; si++) {
-      const uA = (si * CHUNK) / TERRAIN_U, uB = ((si + 1) * CHUNK) / TERRAIN_U
+  const addQuad = (uA, uB, dA, dB) => {
+    const y00 = hAt(uA, dA), y10 = hAt(uB, dA), y01 = hAt(uA, dB), y11 = hAt(uB, dB)
+    const dC = (dA + dB) / 2, uC = (uA + uB) / 2
+    const wc = worldOf(chunk, uC, dC)
+    const yc = (y00 + y10 + y01 + y11) / 4
+    const col = landColor(plan, P, cs + uC, dC, wc.x, wc.z, yc, seed)
+    geos.push(terrainQuad(kappa, uA, uB, dA, dB, y00, y10, y01, y11, col))
+  }
+  for (let ci = 0; ci < cols.length - 1; ci++) {
+    const uA = cols[ci], uB = cols[ci + 1]
+    // Äußere Geländebänder beidseits der Trasse
+    for (const side of [-1, 1]) {
       for (let j = 0; j < TERRAIN_BANDS.length - 1; j++) {
         const d0 = TERRAIN_BANDS[j], d1 = TERRAIN_BANDS[j + 1]
-        const dNear = side > 0 ? d0 : -d1
-        const dFar = side > 0 ? d1 : -d0
-        const y00 = hAt(uA, dNear), y10 = hAt(uB, dNear), y01 = hAt(uA, dFar), y11 = hAt(uB, dFar)
-        const dC = (d0 + d1) / 2 * side, uC = (uA + uB) / 2
-        const wc = worldOf(chunk, uC, dC)
-        const yc = (y00 + y10 + y01 + y11) / 4
-        const col = landColor(plan, P, cs + uC, dC, wc.x, wc.z, yc, seed)
-        geos.push(terrainQuad(kappa, uA, uB, dNear, dFar, y00, y10, y01, y11, col))
+        const dA = side > 0 ? d0 : -d1, dB = side > 0 ? d1 : -d0
+        addQuad(uA, uB, dA, dB)
       }
+    }
+    // Kammfläche über dem Gleis (bei Tunneln der bewaldete Kamm, sonst die ebene Fläche unter dem Gleisbett)
+    if (tunnelLidAllows(cs + uA, cs + uB, plan.tunnels)) {
+      for (let j = 0; j < LID_ACROSS.length - 1; j++) addQuad(uA, uB, LID_ACROSS[j], LID_ACROSS[j + 1])
     }
   }
   const geom = mergeAll(geos)
@@ -119,34 +147,57 @@ function addTrack(group, chunk, M) {
   group.add(sleepers)
 }
 
-// ---------- Oberleitung (folgt der Kurve) ----------
-function addCatenary(group, chunk, M, withMast) {
-  const { kappa, index } = chunk
+// ---------- Oberleitung (folgt der Kurve, setzt an Tunneln aus) ----------
+function addCatenary(group, chunk, M, withMast, plan) {
+  const { kappa, index, start } = chunk
+  // Freie Streckenabschnitte in diesem Abschnitt (Tunnel erhalten ihren eigenen Fahrdraht)
+  const cuts = []
+  for (const t of plan?.tunnels || []) {
+    const a = t.s0 + 0.4 - start, b = t.s1 - 0.4 - start
+    if (b > 0 && a < CHUNK) cuts.push([Math.max(0, a), Math.min(CHUNK, b)])
+  }
+  cuts.sort((p, q) => p[0] - q[0])
+  const spans = []
+  let cursor = 0
+  for (const [a, b] of cuts) {
+    if (a > cursor + 0.05) spans.push([cursor, Math.min(a, CHUNK)])
+    cursor = Math.max(cursor, b)
+  }
+  if (cursor < CHUNK - 0.05) spans.push([cursor, CHUNK])
+  if (!spans.length) return
+
   const wireGeos = []
-  const N = 8
   const contactAt = (u) => {
-    const t = u / CHUNK
-    const stag = lerp(index % 2 === 0 ? 0.18 : -0.18, index % 2 === 0 ? -0.18 : 0.18, t)
+    const sAbs = start + u
+    const seg = Math.floor(sAbs / CHUNK)
+    const t = (sAbs - seg * CHUNK) / CHUNK
+    const stag = lerp(seg % 2 === 0 ? 0.18 : -0.18, seg % 2 === 0 ? -0.18 : 0.18, t)
     const p = arcPoint(kappa, u, stag)
     return [p.x, 5.45, p.z]
   }
-  let prevC = null, prevM = null
-  for (let i = 0; i <= N; i++) {
-    const u = (i / N) * CHUNK
-    const c = contactAt(u)
-    const t = i / N
-    const up = arcPoint(kappa, u, 0)
-    const m = [up.x, 6.36 - 0.85 * (1 - Math.pow(2 * t - 1, 2)), up.z]
-    if (prevC) wireGeos.push(rodGeo(prevC, c, 0.021, 4))
-    if (prevM) wireGeos.push(rodGeo(prevM, m, 0.015, 4))
-    if (i > 0 && i < N && i % 2 === 0) wireGeos.push(rodGeo(m, c, 0.011, 4))
-    prevC = c; prevM = m
+  for (const [ua, ub] of spans) {
+    const len = ub - ua
+    const N = Math.max(1, Math.ceil(len / 8))
+    let prevC = null, prevM = null
+    for (let i = 0; i <= N; i++) {
+      const u = ua + (len * i) / N
+      const c = contactAt(u)
+      const t = i / N
+      const up = arcPoint(kappa, u, 0)
+      const m = [up.x, 6.36 - 0.85 * (1 - Math.pow(2 * t - 1, 2)), up.z]
+      if (prevC) wireGeos.push(rodGeo(prevC, c, 0.021, 4))
+      if (prevM) wireGeos.push(rodGeo(prevM, m, 0.015, 4))
+      if (i > 0 && i < N && i % 2 === 0) wireGeos.push(rodGeo(m, c, 0.011, 4))
+      prevC = c; prevM = m
+    }
   }
   const wireMesh = meshFrom(wireGeos, M.wire, { castShadow: false, receiveShadow: false, name: 'catenary-wire' })
   if (wireMesh) group.add(wireMesh)
   if (!withMast) return
 
   const u = CHUNK * 0.45
+  // Im Tunnel übernimmt die Tunneldecke die Aufhängung – kein Mast in der Röhre
+  if (cuts.some(([a, b]) => u > a - 2.2 && u < b + 2.2)) return
   const side = index % 2 === 0 ? 1 : -1
   const p = arcPoint(kappa, u, side * 3.55)
   const h = p.h
@@ -248,6 +299,8 @@ function addVegetation(group, chunk, ctx, P, seed) {
   const addTree = (u, d, coniferBoost = 0, sizeBoost = 1) => {
     const ad = Math.abs(d)
     if (ad < 11.5) return
+    // Nicht in Portalnähe (auch nicht vor der Portalansicht) oder in der Röhre pflanzen
+    if (tunnelAt(plan, start + u, 46) && ad < 22) return
     const w = worldOf(chunk, u, d)
     const ground = terrainY(plan, P, start + u, d, w.x, w.z)
     const wi = waterInfluence(plan, start + u, d)
@@ -285,17 +338,34 @@ function addVegetation(group, chunk, ctx, P, seed) {
     const d = side * ad
     const w = worldOf(chunk, u, d)
     const f = forestAt(P, w.x, w.z, seed)
-    const accept = f > 0 ? 0.92 : 0.12
+    const onTunnelHill = tunnelHillAt(plan, s, d) > 2
+    const accept = f > 0 ? 0.92 : onTunnelHill ? 0.74 : 0.12
     if (rng() > accept) continue
     if (inSettle(s, d)) continue
     if (data.overpasses.some(o => Math.abs(s - o.sM) < 8 && ad < 60)) continue
-    addTree(u, d, f > 0 ? 0.25 * (P.conifer > 0.5 ? 1 : 0) : 0, 0.85 + rng() * 0.45)
+    addTree(u, d, (f > 0 ? 0.25 * (P.conifer > 0.5 ? 1 : 0) : 0) + (onTunnelHill ? 0.24 : 0), 0.85 + rng() * 0.45)
+  }
+  // Bewaldeter Tunnelkamm: eigener, dichterer Bewuchs auf dem Hügel über der Röhre
+  for (const t of data.tunnels) {
+    const sa = Math.max(start + 2, t.s0 + 12), sb = Math.min(start + CHUNK - 2, t.s1 - 12)
+    if (sb <= sa) continue
+    const fade = t.fade ?? 56
+    for (let i = 0; i < 24; i++) {
+      const s = sa + rng() * (sb - sa)
+      const side = rng() > 0.5 ? 1 : -1
+      const ad = 13 + rng() * Math.max(8, fade - 20)
+      if (tunnelHillAt(plan, s, side * ad) < 1.5) continue
+      if (rng() > 0.84) continue
+      addTree(s - start, side * ad, 0.45, 0.95 + rng() * 0.45)
+    }
   }
   // Sträucher am Gleisrand
   for (let i = 0; i < (P.bushDensity || 6) * 2; i++) {
     const side = rng() > 0.5 ? 1 : -1
     const u = 2 + rng() * (CHUNK - 4)
     const d = side * (5.8 + rng() * 6.0)
+    // Im Bereich von Tunnel, Portal und Tunnelhügel keine Sträucher ins Bauwerk setzen
+    if (tunnelAt(plan, start + u, 30)) continue
     const w = worldOf(chunk, u, d)
     const wi = waterInfluence(plan, start + u, d)
     if (wi && wi.w > 0.03) continue
@@ -367,14 +437,16 @@ function addTurbines(group, chunk, ctx, P) {
 function addTrackside(group, solid, chunk, ctx, P) {
   const { kappa, index } = chunk
   const { M, plan } = ctx
+  const inTunnel = (s, margin = 0) => tunnelAt(plan, s, margin)
   const balGeos = []
   for (const u of [11, CHUNK - 13]) {
+    if (inTunnel(chunk.start + u, 1.5)) continue
     const p = arcPoint(kappa, u, 0)
     balGeos.push(boxGeo(0.46, 0.055, 0.36, { x: p.x, y: -0.125, z: p.z, ry: -p.h }))
   }
-  solid.add(M.balise, mergeAll(balGeos))
+  if (balGeos.length) solid.add(M.balise, mergeAll(balGeos))
 
-  if (index % 7 === 3) {
+  if (index % 7 === 3 && !inTunnel(chunk.start + CHUNK - 10, 3)) {
     const u = CHUNK - 10, d = 5.6
     const p = arcPoint(kappa, u, d)
     solid.add(M.relay, boxGeo(0.95, 1.35, 0.52, { x: p.x, y: 0.18, z: p.z, ry: -p.h }))
@@ -383,7 +455,7 @@ function addTrackside(group, solid, chunk, ctx, P) {
 
   // Tempolimit-Schild (richtet sich nach der Landschaft)
   const limit = P.hillAmp > 120 ? 160 : P.hillAmp > 60 ? 180 : P.hillAmp > 32 ? 200 : (P.label || '').includes('Ruhr') || (P.label || '').includes('Rheinland') ? 180 : 250
-  if (index >= 4 && index % 5 === 2) {
+  if (index >= 4 && index % 5 === 2 && !inTunnel(chunk.start + CHUNK - 18, 3)) {
     const u = CHUNK - 18, d = 4.2
     const p = arcPoint(kappa, u, d), h = p.h
     solid.add(M.signPost, rodGeo([p.x, -0.45, p.z], [p.x, 2.85, p.z], 0.045, 6))
@@ -398,7 +470,7 @@ function addTrackside(group, solid, chunk, ctx, P) {
   }
 
   // Ks-Signal (vorerst statisch grün, Phase 5)
-  if (index >= 8 && index % 7 === 4) {
+  if (index >= 8 && index % 7 === 4 && !inTunnel(chunk.start + CHUNK - 20, 3)) {
     const u = CHUNK - 20, d = 4.05
     const p = arcPoint(kappa, u, d), h = p.h
     const frame = new THREE.Matrix4().makeRotationY(-h).setPosition(p.x, 0, p.z)
@@ -434,13 +506,14 @@ export function buildChunk(chunk, ctx) {
   addTerrain(group, chunk, ctx, P, seed)
   addTrack(group, chunk, M)
   const hasCanopy = data.stations.some(z => z.st.rank !== 'halt')
-  addCatenary(group, chunk, M, !hasCanopy)
+  addCatenary(group, chunk, M, !hasCanopy, plan)
 
   const solid = createGeoBag()
   addTrackside(group, solid, chunk, ctx, P)
   for (const zone of data.stations) addStationChunk(group, chunk, zone, ctx.kit, M)
   addBridgeChunk(solid, M, { chunk, align: plan.align, plan, M }, P)
   addOverpassChunk(solid, M, { chunk, align: plan.align, plan, M }, P)
+  addTunnelChunk(solid, M, { chunk, align: plan.align, plan, M }, P)
   addSettlementChunk(solid, M, { chunk, align: plan.align, plan, M }, P, seed)
   solid.flush(group, { cast: true, receive: true, prefix: 'solid' })
 

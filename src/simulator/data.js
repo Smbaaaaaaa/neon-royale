@@ -43,6 +43,37 @@ function buildRoute(line) {
   }))
   const from = stations[0], to = stations[stations.length - 1]
   const lengthKm = +align.lengthKm.toFixed(3)
+  // Sichtbares Höhenprofil für die Fahrtenanzeige: Höhe über dem Startbahnhof entlang der Strecke
+  const baseH = align.heightAt(align.firstStationS)
+  const PROF_N = 120
+  const hs = []
+  for (let i = 0; i <= PROF_N; i++) hs.push(align.heightAt(align.firstStationS + (i / PROF_N) * lengthKm * 1000) - baseH)
+  const hMin = Math.min(0, ...hs), hMax = Math.max(0, ...hs)
+  const hRange = Math.max(20, hMax - hMin)
+  const profX = (km) => 1.5 + Math.max(0, Math.min(1, km / lengthKm)) * 97
+  const profY = (h) => 4 + 32 * (1 - (h - hMin) / hRange)
+  const profAt = (km) => {
+    const f = Math.max(0, Math.min(1, km / lengthKm)) * PROF_N
+    const i = Math.min(PROF_N - 1, Math.floor(f)), t = f - i
+    return { x: profX(km), y: profY(hs[i] + (hs[i + 1] - hs[i]) * t) }
+  }
+  const elevation = {
+    samples: hs.map((h, i) => ({ km: (i / PROF_N) * lengthKm, h, x: profX((i / PROF_N) * lengthKm), y: profY(h) })),
+    min: hMin, max: hMax,
+    heightAtKm: (km) => {
+      const f = Math.max(0, Math.min(1, km / lengthKm)) * PROF_N
+      const i = Math.min(PROF_N - 1, Math.floor(f)), t = f - i
+      return hs[i] + (hs[i + 1] - hs[i]) * t
+    },
+    pointAtKm: profAt,
+    tunnels: align.tunnels.map(t => ({
+      name: t.name,
+      fromKm: (t.s0 - align.firstStationS) / 1000,
+      toKm: (t.s1 - align.firstStationS) / 1000,
+      x: profX((t.s0 - align.firstStationS) / 1000),
+      w: profX((t.s1 - align.firstStationS) / 1000) - profX((t.s0 - align.firstStationS) / 1000),
+    })),
+  }
   return {
     id: line.id, line: line.line, name: line.name, region: line.region,
     fromShort: line.fromShort, toShort: line.toShort, from: from.name, to: to.name,
@@ -52,6 +83,7 @@ function buildRoute(line) {
     mapPath: 'M ' + stations.map(s => s.map.join(' ')).join(' L '),
     scale: 10,
     gradientProfile: { grades: align.grades, stepKm: align.gradeStep },
+    elevation,
   }
 }
 
