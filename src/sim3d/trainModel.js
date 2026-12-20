@@ -347,7 +347,7 @@ function addBogie(add, mats, zB, body) {
 }
 
 // ---------- Dachdetails ----------
-function addRoofDetails(add, mats, topY, spec, zList, center = 0) {
+function addRoofDetails(add, mats, topY, zList, center = 0) {
   // Dachgehäuse mit Lüftungsschlitzen, Antennen, Kabelkanälen und Revisionsklappen
   for (const d of zList) {
     const zc = d.z + center
@@ -403,16 +403,9 @@ function buildEndCarPackage(spec, mats, liv, M, letteringMat) {
   add(mats.roof, topSheet(paramsAt, nl * 0.42, L - 0.4, 20, 0.86, 8, 0.018))
   // Dachgeräte (hinter der Nase)
   const topY = body.cy + body.ry
-  for (const [zc, len, withVent] of [[nl + 3.6, 2.6, false], [nl + 8.9, 2.9, true], [L - 4.4, 2.4, false]]) {
-    add(mats.roofUnit, boxGeo(1.86, 0.18, len, { x: 0, y: topY + 0.07, z: zc }))
-    add(mats.trim, boxGeo(1.9, 0.04, len + 0.05, { x: 0, y: topY + 0.015, z: zc }))
-    if (withVent) {
-      for (const dz of [-0.7, 0, 0.7]) add(mats.trim, boxGeo(1.5, 0.03, 0.3, { x: 0, y: topY + 0.172, z: zc + dz }))
-    }
-  }
   // Dachkabelkanäle
   for (const sx of [-1, 1]) add(mats.trim, boxGeo(0.12, 0.07, L - nl - 1.8, { x: sx * 0.68, y: topY + 0.075, z: nl + 0.8 + (L - nl - 1.8) / 2 }))
-  addRoofDetails(add, mats, topY, spec, [
+  addRoofDetails(add, mats, topY, [
     { z: nl + 3.6, len: 2.6, ac: true }, { z: nl + 8.9, len: 2.9, ac: true },
     { z: nl + 14.2, len: 1.8, ac: false }, { z: L - 4.4, len: 2.4, ac: true },
   ])
@@ -477,13 +470,8 @@ function buildMiddleCarPackage(spec, mats) {
   addWindowsAndBand(add, mats, spec, L, 0.95, L - 0.95, doors)
   add(mats.roof, topSheet(() => body, 0.45, L - 0.45, 2, 0.86, 8, 0.018))
   const topY = body.cy + body.ry
-  for (const zc of [7.6, 15.0, L - 6.2]) {
-    add(mats.roofUnit, boxGeo(1.86, 0.18, 3.0, { x: 0, y: topY + 0.07, z: zc }))
-    add(mats.trim, boxGeo(1.9, 0.04, 3.05, { x: 0, y: topY + 0.015, z: zc }))
-    for (const dz of [-0.85, 0, 0.85]) add(mats.trim, boxGeo(1.5, 0.03, 0.3, { x: 0, y: topY + 0.172, z: zc + dz }))
-  }
   for (const sx of [-1, 1]) add(mats.trim, boxGeo(0.12, 0.07, L - 1.8, { x: sx * 0.68, y: topY + 0.075, z: L / 2 }))
-  addRoofDetails(add, mats, topY, spec, [
+  addRoofDetails(add, mats, topY, [
     { z: 7.6, len: 3.0, ac: true }, { z: 14.9, len: 3.0, ac: true },
     { z: 19.6, len: 1.8, ac: false }, { z: L - 6.2, len: 3.0, ac: true },
   ], -L / 2)
@@ -660,7 +648,7 @@ export function buildTrainView(trainData, M) {
     wheels.castShadow = true; wheels.receiveShadow = true; wheels.name = 'wheels'
     wheels.computeBoundingSphere?.()
     b.group.add(wheels)
-    wheelRigs.push({ wheels, base, dir: car.kind === 'rear' ? -1 : 1 })
+    wheelRigs.push({ wheels, base, dir: 1 })
   })
   let wheelAngle = 0
   const updateWheels = (speedKmh, dt) => {
@@ -671,7 +659,7 @@ export function buildTrainView(trainData, M) {
     for (const rig of wheelRigs) {
       for (let i = 0; i < rig.base.length; i++) {
         const w = rig.base[i]
-        wq.setFromAxisAngle(X_AXIS, w.r0 + wheelAngle * rig.dir)
+        wq.setFromAxisAngle(X_AXIS, w.r0 + wheelAngle)
         wm.compose(wp.set(w.x, w.y, w.z), wq, ws)
         rig.wheels.setMatrixAt(i, wm)
       }

@@ -402,9 +402,15 @@ Sichtprüfung im Entwicklungsbrowser.
 - Frankfurt erhält eine eigene Skyline aus neun unterschiedlich geformten Türmen
   (Pyramiden-, Rundturm-, Zwillings-, Kronen- und Stufentürme), dazu Sockel- und Blockbebauung.
   Der Berliner und Stuttgarter Fernsehturm sind jetzt zwei verschiedene Bauwerke.
-- Sieben Großstädte (Frankfurt, München, Berlin, Hamburg, Köln, Stuttgart, Karlsruhe) besitzen
-eigene Fassaden-, Dach- und Dichtepaletten (München warme Putz-/Ziegeltöne, Berlin Blockstein,
-  Hamburg Backstein/Kontor, Frankfurt Bürohochhäuser).
+- Für sieben Großstädte (Frankfurt, München, Berlin, Hamburg, Köln, Stuttgart, Karlsruhe) sind
+  eigene Fassaden-, Dach- und Dichtepaletten angelegt. Auf den vorhandenen Strecken sind sechs
+  davon sichtbar; Karlsruhe ist für eine künftige Strecke vorbereitet.
+- Nach dem Audit behobene Platzierungsfehler: Fundamente rechnen jetzt relativ zur
+  Gebäudebasis (vorher lagen Sockel auf Hügeln zu hoch), die Frankfurter Skyline hat ein
+  durchgehendes, auf 144 × 152 m vergrößertes Sockelgeschoss, Säulenpappeln sind an ihrer
+  Krone verankert statt im Boden versunken, Balkone sitzen auf der tatsächlichen Fensterreihe,
+  Reihenhäuser erhalten zur Geschosszahl passende Höhe, und der Berliner Fernsehturm schließt
+  ohne Spalt an seine Kugel an. Die alten, doppelten Dachgeräte der Züge wurden entfernt.
 
 ### Landschaft und Vegetation (`src/sim3d/chunks.js`, `src/sim3d/materials.js`)
 - Laubbäume: neunteilige, asymmetrische Kronen; zusätzliche Baumart Säulenpappel; Fichten mit

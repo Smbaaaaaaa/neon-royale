@@ -280,7 +280,8 @@ function getPoplarGeo() {
     [0.00, -1.25, 0.00, 0.72, 0.55, 0.70], [0.10, -0.75, 0.08, 0.86, 0.62, 0.82], [-0.08, -0.22, -0.05, 0.92, 0.68, 0.88],
     [0.06, 0.35, 0.04, 0.82, 0.62, 0.80], [-0.04, 0.85, -0.04, 0.65, 0.55, 0.64], [0.02, 1.28, 0.02, 0.42, 0.44, 0.42],
   ].map(([x, y, z, sx, sy, sz], i) => lumpyBlob(x, y, z, sx, sy, sz, i * 2.3 + 7.1))
-  _poplarGeo = shared(mergeAll(blobs))
+  // auf y = 0…3,8 anheben, damit die Krone exakt am Stammfuß verankert werden kann
+  _poplarGeo = shared(mergeAll(blobs).translate(0, 2.0, 0))
   return _poplarGeo
 }
 // Fichte/Tanne: fünf unregelmäßige, überhängende Nadelquirl-Etagen, auf Höhe 0..1 normiert
@@ -375,12 +376,12 @@ function addVegetation(group, chunk, ctx, P, seed) {
       conifers.push({ x: p.x, y: ground + trunkH, z: p.z, yaw, sx: R, sy: H * 0.80, sz: R, color: needle, shade: 0.86 + rng() * 0.26 })
     } else if (rng() < 0.16) {
       // Säulenpappel: hohe, schmale Krone – belebt Feldraine und Ufer
-      const R = (1.15 + rng() * 0.55) * sizeBoost, H = (6.2 + rng() * 3.0) * sizeBoost
-      const trunkH = H * 0.38
-      trunks.push({ x: p.x, y: ground, z: p.z, yaw, sx: 0.95, sy: H * 0.62, sz: 0.95, color: '#5c4635', shade: 0.86 + rng() * 0.18 })
+      const R = (1.20 + rng() * 0.55) * Math.min(1.15, sizeBoost), H = (6.2 + rng() * 2.6) * sizeBoost
+      const trunkH = H * 0.36
+      trunks.push({ x: p.x, y: ground, z: p.z, yaw, sx: 0.95, sy: trunkH + 0.8, sz: 0.95, color: '#5c4635', shade: 0.86 + rng() * 0.18 })
       poplars.push({
-        x: p.x, y: ground + trunkH + R * 1.22, z: p.z, yaw,
-        sx: R * (0.86 + rng() * 0.16), sy: R * (1.7 + rng() * 0.35), sz: R * (0.86 + rng() * 0.16),
+        x: p.x, y: ground + trunkH - 0.25, z: p.z, yaw,
+        sx: R * (0.86 + rng() * 0.16), sy: R * (1.22 + rng() * 0.24), sz: R * (0.86 + rng() * 0.16),
         color: leafCols[Math.floor(rng() * leafCols.length)], shade: 0.94 + rng() * 0.22,
       })
     } else {

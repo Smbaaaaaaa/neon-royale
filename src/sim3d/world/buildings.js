@@ -35,8 +35,13 @@ const box = (w, h, d, opts) => boxGeo(w, h, d, opts)
 
 // ---------- Bausteine ----------
 function addFoundation(solid, M, mat4, w, dp, gMin, gMax) {
-  const h = Math.max(0.5, gMax - gMin + 1.3)
-  const g = box(w + 0.25, h, dp + 0.25, { y: (gMin - 0.8 + gMax + 0.5) / 2, c: '#8d877c' })
+  // gMin/gMax sind Geländehöhen; mat4 steht bereits auf der Bauwerks-Basis (meist gMax).
+  // Deshalb lokal relativ zur Basis rechnen – sonst würde das Fundament auf Hügeln doppelt
+  // so hoch liegen und Gebäude teilweise verschütten.
+  const baseY = mat4.elements[13]
+  const lo = gMin - baseY, hi = gMax - baseY
+  const h = Math.max(0.5, hi - lo + 1.3)
+  const g = box(w + 0.25, h, dp + 0.25, { y: (lo - 0.8 + hi + 0.5) / 2, c: '#8d877c' })
   g.applyMatrix4(mat4); solid.add(M.settlement, g)
 }
 
@@ -158,8 +163,10 @@ function addHouse(solid, M, mat4, rr, o) {
   add(M.settlement, box(0.4, 1.05, 0.4, { x: w * 0.24, y: h + rh * 0.55 + 0.4, z: dp * 0.14, c: '#8a7a6c' }))
   // Balkon bei mehrgeschossigen Häusern (Bodenplatte, Geländer, Pfosten)
   if ((floors || 1) >= 2 && w >= 8) {
+    // Balkonboden auf die tatsächliche Fensterreihe (Balkontür) abstimmen
+    const fRowH = Math.min(3.1, (h - 1.3) / Math.max(1, floors || 1))
     for (let fl = 1; fl < Math.min(floors, 3); fl++) {
-      const by = 2.9 * fl + 0.35
+      const by = 1.55 + fl * fRowH + fRowH * 0.26 - 0.96
       if (by + 1.15 > h) continue
       const bx = w * 0.16, bw = Math.min(3.4, w * 0.42), bd = 0.85
       add(M.settlement, box(bw, 0.12, bd, { x: bx, y: by, z: hd + bd / 2, c: '#b7b1a6' }))
@@ -174,7 +181,10 @@ function addHouse(solid, M, mat4, rr, o) {
   }
 }
 
-function addRowHouse(solid, M, mat4, rr, o) { addHouse(solid, M, mat4, rr, { ...o, w: o.w * 0.84, dp: o.dp, h: o.h + 1.2, floors: 3 + (rr() < 0.35 ? 1 : 0) }) }
+function addRowHouse(solid, M, mat4, rr, o) {
+  const floors = 3 + (rr() < 0.35 ? 1 : 0)
+  addHouse(solid, M, mat4, rr, { ...o, w: o.w * 0.84, dp: o.dp, h: 2.9 * floors + 0.45, floors })
+}
 
 function addBlock(solid, M, mat4, rr, o) {
   const { w, dp, h, wall, roof, floors, band } = o
@@ -204,8 +214,10 @@ function addBlock(solid, M, mat4, rr, o) {
   }
   // Balkone über dem Ladengeschoss
   const balc = rr() < 0.75 ? 1 + Math.floor(rr() * 2) : 0
+  const browH = Math.min(3.1, (h - 1.3) / Math.max(1, floors))
   for (let b = 0; b < balc; b++) {
-    const by = 3.05 * (b + 1) - 0.06
+    if (b + 1 >= floors) continue
+    const by = 1.55 + (b + 1) * browH + browH * 0.26 - 0.96
     if (by + 1.4 > h || by > 17) continue
     for (const sx of [-0.28, 0.22]) {
       const bx = sx * w, bw = Math.min(4.0, w * 0.3), bd = 1.0
@@ -407,7 +419,7 @@ function addLandmark(solid, M, mat4, rr, lm) {
   if (lm.type === 'tv') {
     if (lm.stationId === 'berlin-hbf') {
       // Berliner Fernsehturm: hoher Betonschaft, markante Kugelkanzel, langer Antennenmast
-      add(M.settlement, cylGeo(2.8, 5.2, 74, 16, { y: 36, c: '#d2cec5' }))
+      add(M.settlement, cylGeo(2.8, 5.2, 78, 16, { y: 39, c: '#d2cec5' }))
       add(M.settlement, cylGeo(3.1, 4.6, 16, 14, { y: 16, c: '#c7c2b8' }))
       const ball = colorize(new THREE.SphereGeometry(9.2, 22, 14).scale(1, 0.92, 1).translate(0, 84, 0), '#9fb0bb')
       add(M.settlementWindows, ball)
@@ -525,7 +537,8 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
   const styleProf = P.style || 'plaster'
   const SDefault = STYLES[styleProf] || STYLES.plaster
   const lmList = data.landmarks
-  const stationName = (id) => (plan.stations || []).find(st => st.id === id)?.name || ''
+  const stationNames = new Map((plan.stations || []).map(st => [st.id, st.name]))
+  const stationName = (id) => stationNames.get(id) || ''
   const cityKeyOf = (o) => {
     if (o.kind !== 'city') return null
     const n = stationName(o.stationId).toLowerCase()
@@ -543,18 +556,27 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
   for (const lm of lmList) {
     if (lm.sM < sA - 80 || lm.sM > sB + 80) continue
     const rr = mulberry32((lm.seed * 977 + 13) | 0)
-    // Gelände unter dem gesamten Bauwerk (bis 80 × 80 m) abtasten, damit der Sockel
-    // auch am Hang überall trägt und die Ränder nicht schweben.
+    // Gelände unter dem gesamten Bauwerk abtasten. Die Frankfurter Skyline reicht mit ihren
+    // Türmen bis rund 100 m nach hinten, deshalb wird dort die gesamte Grundfläche erfasst
+    // und das gemeinsame Sockelgeschoss entsprechend groß und versetzt gegründet.
+    const skyline = lm.type === 'skyline'
+    const ext = skyline ? 100 : 36
+    const steps = skyline ? 8 : 4
     let gyMin = Infinity, gyMax = -Infinity
-    for (const ds of [-36, -18, 0, 18, 36]) for (const dd of [-36, -18, 0, 18, 36]) {
-      const g = groundAt(lm.sM + ds, lm.d + dd)
+    for (let i = 0; i <= steps; i++) for (let j = 0; j <= steps; j++) {
+      const g = groundAt(lm.sM + -ext + (2 * ext * i) / steps, lm.d + -ext + (2 * ext * j) / steps)
       gyMin = Math.min(gyMin, g); gyMax = Math.max(gyMax, g)
     }
     const p = arcPoint(kappa, lm.sM - cs, lm.d)
     const m = new THREE.Matrix4().makeRotationY(-p.h).setPosition(p.x, gyMax, p.z)
     const tmpBag = { add: (mat, g) => { g.applyMatrix4(m); solid.add(mat, g) } }
     addLandmark(tmpBag, M, new THREE.Matrix4(), rr, lm)
-    addFoundation(solid, M, m, 84, 84, gyMin - 3, gyMax + 0.3)
+    if (skyline) {
+      const mFound = m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -28))
+      addFoundation(solid, M, mFound, 144, 152, gyMin - 2, gyMax + 0.3)
+    } else {
+      addFoundation(solid, M, m, 84, 84, gyMin - 3, gyMax + 0.3)
+    }
   }
 
   for (const o of data.settlements) {
