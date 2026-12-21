@@ -44,6 +44,9 @@ export function createSharedMaterials(renderer) {
       side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.1, clearcoat: 0.4,
     }),
     stationGlass: new THREE.MeshStandardMaterial({ color: '#14283a', roughness: 0.12, metalness: 0.72, envMapIntensity: 1.45 }),
+    // Fensterglas der Empfangsgebäude: heller und matter als die dunklen Hallenfronten,
+    // damit Fenster auch im Schatten der Bahnsteighalle nicht wie schwarze Löcher wirken.
+    buildingGlass: new THREE.MeshStandardMaterial({ color: '#3d5f7a', roughness: 0.24, metalness: 0.45, envMapIntensity: 1.3 }),
     windowDark: new THREE.MeshStandardMaterial({ color: '#1e2d3a', roughness: 0.2, metalness: 0.5, envMapIntensity: 1.0 }),
     benchWood: new THREE.MeshStandardMaterial({ color: '#6b4e33', roughness: 0.78 }),
     benchMetal: new THREE.MeshStandardMaterial({ color: '#2e383e', roughness: 0.45, metalness: 0.65 }),

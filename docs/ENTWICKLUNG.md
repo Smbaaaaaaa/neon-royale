@@ -633,3 +633,144 @@ hinzu, der sofort behoben wurde.
   taucht an der Überführung (km 0,70) kurz in das Widerlager ein. Am IC 2 sind an der
   Nasenspitze kleine rote Streifenreste sichtbar. Ein begehbarer Innenraum, Tageszeiten
   und Wetter gehören nicht zu diesem Durchgang; M6, Umstiege und Open Data bleiben offen.
+
+## 13. Durchgang 03 – Alle 62 Bahnhöfe nach realen Vorbildern
+
+Auftrag: Jeder Bahnhof an den vier Strecken soll so aussehen wie sein reales Vorbild – im
+gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigkeiten.
+
+### Vorgehen
+- Für alle 62 Bahnhöfe wurden zuerst Eckdaten des echten Gebäudes recherchiert (Baujahr,
+  Bauart, Farben, Dachform, Turm, Bahnsteighalle, Besonderheiten).
+- Neue Stiltabelle `src/sim3d/world/stationStyles.js` (62 Einträge, `STATION_STYLES`,
+  `getStationStyle`; Rang-Vorlage als Rückfall). Jeder Eintrag beschreibt Gebäude und Halle
+  über Bausteine:
+  - Gebäudearten: `hist` (großer Historismusbau), `classic` (klassizistischer Putzbau),
+    `brick` (Backstein), `postwar` (Nachkriegsmoderne), `glass` (Glasfassade), `alpine`
+    (alpenländisch mit Holz), `halt` (kleiner Haltepunkt), dazu Sonderbauten `hundert`
+    (Uelzen), `cube` (Berlin Hbf), `pavilion` (Vaihingen) und `none` (nur Technikhäuschen,
+    Allersberg/Kinding).
+  - Bauteile: Sockel, Pilaster, Bänder, Fenster (Rundbogen, Rechteck, Band, gar keine),
+    Risalit (Giebel, Uhr, Bögen, Kuppel, Laterne, Atlas, Glas, Holz), Portikus, Türme
+    (Uhr, Block, Türmchen; Pyramide/Kuppel/Flachdach, Stern), Anbauten (Flügel, Holz-Glas),
+    Flughafen-Tower, Lichtkunst (Celle), Fachwerk (Melsungen), Freskenband und Balkon
+    (alpin), Hundertwasser-Patchwork mit goldenem Zwiebelturm und Dachbaum.
+  - Hallen: `arch` (große Stahlbogenhalle, auch mit Kupferhaut), `vault` (Tonnengewölbe),
+    `flat` (Flachdach), `wave` (Wellenschale), `small` (kleiner Unterstand). Die Halle
+    bestimmt weiterhin den Bahnsteig (Dach, Stützen, Aufhängung für Schilder).
+- `src/sim3d/station.js` neu geschrieben: ein allgemeiner, stilversteuerter Baukasten
+  erzeugt aus dem Stil Halle, Gebäude und Ausstattung. Alle Maße bleiben innerhalb der
+  Bahnhofszone (Gebäude `x + depth ≤ 33`, Hallen überspannen beide Bahnsteige).
+- Bahnhofsnamen: neue helle Schriftvariante `makeStationTitleTexture(name, 'light')` für
+  dunkle/gläserne Fassaden; Titel stehen je nach Bauart auf dem Dach, an der Fassade oder
+  auf Glas.
+- Material: `M.buildingGlass` (helleres Fensterglas) und helle Fensterrahmen/Sprossen,
+  damit Fenster im Hallenschatten lesbar sind.
+- `chunks.js`: Bäume (bis 32 m Abstand) und Büsche werden in Bahnhofszonen nicht mehr
+  gepflanzt (vorher stand ein Busch auf dem Bahnsteig).
+- Bestehender Fehler behoben: Die Trägerkästen von Schildern und Tafeln (9–16 cm dick)
+  lagen vor der Textfläche und verdeckten sie; jetzt sind sie 1 cm dick, alle Schilder sind
+  lesbar.
+- `TrainWorld.js`: `api.setOrbit({ yaw, elev, zoom })` nur im Entwicklungsmodus als
+  QA-Hilfe (Maus-Ziehen war im Prüfbrowser zu langsam).
+- `scripts/check-world.mjs`: neuer Abschnitt 1b prüft alle 62 Stile (Bauart, Dach, Hallentyp,
+  Gebäude innerhalb der Zone, Halle über beiden Bahnsteigen, Grenzen von Risalit, Turm und
+  Anbau). Ausgabe: „Deutschland-Weltprüfung · 4 Strecken, 62 Bahnhöfe, 62 Bahnhofsstile“.
+
+### Bahnhofsliste (Vorbild → Umsetzung)
+| Bahnhof | Reales Vorbild | Im Spiel |
+|---|---|---|
+| Hamburg Hbf | 1906, Sandstein, zwei Uhrentürme, große Stahlbogenhalle | `hist`, Sandstein, Mittelgiebel mit Uhr, Doppeluhrturm, Bogenhalle mit Kupferhaut |
+| Hamburg-Harburg | 1897, Backstein mit romanisch-gotischen Formen | `brick`, roter Backstein, Giebeluhr, Flachdach |
+| Lüneburg | 1847, klassizistischer Putzbau mit Sandsteingliederung | `classic`, heller Putz, erhöhter Mittelbau mit Uhr |
+| Uelzen | Hundertwasser-Bahnhof (2000), bunte Fassade, goldene Zwiebeltürme, grüne Dächer | `hundert`, Patchwork-Fassade, goldener Zwiebelturm, Dachbaum, Wellendach in Gelb/Weiß |
+| Celle | 1922–24, schlichter Massivbau; Lichtkunstbahnhof | `classic`, helle Fassade mit Leuchtstreifen, Uhr |
+| Hannover Hbf | 1879, gelber Backstein mit roten Bändern, drei riesige Eingangsbögen | `hist`, gelb/rot, drei Bogenportale im Risalit, Uhr, flaches Glasdach |
+| Hildesheim | 1961, niedriger Funktionalismus | `postwar`, helle Fassade, Bandfenster |
+| Northeim | 1960er, schlichter Kasten | `postwar` (klein), Glasfront |
+| Göttingen | 1854, Sandstein-Rundbogenbau | `hist`, Sandstein, Bogenfenster, Uhr, Flachdach |
+| Kassel-Wilhelmshöhe | 1991, gläserne Brückenbau, riesiges flaches Vorplatzdach | `glass`, Glasraster, breites Flachdach mit Stützen |
+| Melsungen | Bildungsbahnhof im Fachwerkstädtchen | `halt` mit Fachwerk, kleines Satteldach |
+| Bad Hersfeld | 1883, neuromanischer Sandsteinbau mit Uhrgiebel | `classic`, rötlicher Sandstein, Uhr |
+| Fulda | 1946–54, breiter Zweiflügelbau, erhöhte Mittelhalle | `postwar`, zwei Geschosse, Mittelrisalit mit fünf hohen Fenstern und Uhr |
+| Schlüchtern | 1868, zweigeschossiger Putzbau, Rundbogenfenster | `classic`, Putz, Bogenfenster |
+| Gemünden | um 1870, Neorenaissance-Dreiflügelbau | `classic`, Sockel mit Bögen, Mittelrisalit |
+| Würzburg Hbf | 1953–61, vollständig verglaste Front, Betonstützen | `postwar`, Glasvorhang, Stützen, Dachschrift |
+| Neustadt a. d. Aisch | 1864/65, spätklassizistischer Sandsteinbau | `classic`, Sandstein, Rechteckfenster |
+| Fürth | 1863/64, Spätklassizismus, drei Eingangsbögen | `classic`, drei Bögen im Risalit |
+| Nürnberg Hbf | 1900–06, Neobarock, Kuppelrisalit | `hist`, Muschelkalk, Kuppel über dem Risalit, Bogenhalle |
+| Allersberg | 2006, Haltepunkt ohne Empfangsgebäude | `none`, nur Technikhäuschen, kleiner Unterstand |
+| Kinding | 2006, Haltepunkt im Altmühltal | `none`, nur Technikhäuschen, kleiner Unterstand |
+| Ingolstadt Hbf | 1957, zweigeschossiger Nachkriegskasten | `postwar`, zwei Geschosse, Dachschrift |
+| Pfaffenhofen | 1867, bayerischer Standardbau | `classic`, Backsteinband, Bögen |
+| Dachau | 1867, Satteldachbau | `classic`, Satteldach, Giebel |
+| München-Pasing | 1873, bayerische Neorenaissance | `hist`, Quaderbau, Bögen, Uhr |
+| München Hbf | 1958–60, Flachdach-Gleishalle mit hellen Stahlbindern, gläserne Front | `glass`, Tonnengewölbe mit weißen Bindern, Dachschrift |
+| Holzkirchen | 1860, Satteldach, Rundbogenfenster | `classic`, Satteldach, Uhr |
+| Lenggries | um 1924, alpenländisch mit Giebel und Holz | `alpine`, großes Satteldach, Holzbalkon, Fachwerk |
+| Garmisch-Partenkirchen | DB-Gebäude + Zugspitz-Bahnhof aus Glas und Holz | `alpine` mit Holzbalkon, daneben dunkler Holz-Glas-Anbau |
+| Mittenwald | 1912, alpenländisch mit Giebel und Freskenband | `alpine`, Satteldach, Freskenband, Holzbalkon |
+| Berlin Hbf | 2006, gläserner Kubus, Tonnendach | `cube`, hoher Glaskubus, Tonnengewölbe mit weißen Rippen, Titel auf Glas |
+| Berlin-Spandau | 1998, blaue Glas-Tonnengewölbe, Backsteinpfeiler | `glass` mit Backsteinsockel, Tonnengewölbe |
+| Stendal | 1869–71, roter Backstein, zwei hohe Giebel | `brick`, zwei Uhr-/Schmuckgiebel |
+| Oebisfelde | 1871, Gründerzeit-Backsteinbau | `brick`, Satteldach, Giebeluhr |
+| Wolfsburg | 1957, Funktionalismus der 1950er | `postwar`, Bandfenster, Dachschrift |
+| Gifhorn | 1988, eingeschossiger Zweckbau | `postwar` (klein), Glasfront |
+| Lehrte | 1844, klassizistischer Putzbau | `classic`, Walmdach, Uhr |
+| Minden | 1847/48, Porta-Sandstein, Doppelgiebel mit Türmchen | `hist`, Stufengiebel, Türmchen in der Mitte |
+| Herford | 1902, Historismus/Jugendstil, Schieferdach | `hist`, drei Bögen im Risalit, Uhr |
+| Bielefeld | 1907–10, Spätjugendstil, vierbogiges Portal | `hist`, Kalkstein, vier Bögen, Uhr |
+| Gütersloh | 1951–53, funktionalistische Halle neben Walmdachflügel | `postwar` mit erhaltenem Flügel-Anbau |
+| Hamm | 1920, neobarocker Putzbau, große Uhr | `hist`, heller Putz, Uhr im Mittelgiebel |
+| Dortmund Hbf | 1952, Funktionalismus mit großer Glasfront | `postwar`, Glasvorhang, Stützen, Dachschrift |
+| Essen Hbf | 1952–65, Nachkriegsmoderne mit Hochhaus | `postwar` mit 34 m hohem Blockturm |
+| Duisburg Hbf | 1931–34, grauer Funktionalismus; neue Wellenschale (ab 2022) | `postwar`, Wellendach mit Stützen |
+| Düsseldorf Hbf | 1932–36, rotbrauner Backstein, rechteckiger Uhrturm | `brick` mit Bänderung, Flachdach-Uhrturm, Bogenhalle |
+| Köln Hbf | 1957, gläserne Halle, rote Klinkerwände, dreischiffige Tonnenhalle | `glass`, Klinkersockel, große Bogenhalle |
+| Frankfurt Hbf | 1883–88, gelber Sandstein, Mittelgiebel mit Atlas, Tonnenhallen | `hist`, fünfachsiger Risalit mit Uhr und Atlas, Bogenhalle |
+| Frankfurt Flughafen Fernbf | 1999, gläserne Halle, daneben Flughafen-Tower | `glass`, Tonnengewölbe, Titel auf Glas, ATC-Turm |
+| Groß-Gerau | 1956/57, Stahlskelett, hohe Glas-Schalterhalle | `postwar`, Glasvorhang, Dachschrift |
+| Biblis | 1869, steiles dunkles Satteldach | `halt`, Satteldach |
+| Mannheim Hbf | 1872–76, Neorenaissance, Triumphbogen, Glaskuppel | `hist`, drei Bögen, Kuppel über dem Risalit, Bogenhalle |
+| Vaihingen (Enz) | 1986–91, runder Glas-Pavillon und roter Backstein-Signalturm | `pavilion`, Glasrundbau, roter Signalturm |
+| Stuttgart Hbf | 1914–28, Bonatzbau, Muschelkalk, Uhrturm mit Stern | `hist`, großer Uhrturm mit Stern, Bogenhalle |
+| Esslingen | 1882/83, italienische Renaissance, Arkade | `classic`, Arkadenstellung, Bögen, Uhr |
+| Göppingen | 1961–64, Nachkriegsmoderne mit Glas-Eingangshalle | `postwar`, verglaster Risalit |
+| Geislingen | 1849, Rundbogenstil | `classic`, Bögen, Uhr |
+| Ulm Hbf | 1953/2024–27, schwarze Aluminium-Glas-Fassade, Holz-Glas-Atrium | `glass`, dunkle Fassade, Holzgiebel-Atrium, Dachschrift |
+| Günzburg | 1853, heller Putzbau, Uhrengiebel | `classic`, Uhr |
+| Augsburg Hbf | 1843–46, Spätklassizismus, Portikus, Dachlaterne | `hist`, sechssäuliger Portikus, Laterne |
+| Mering | 1910er, niedriger Bau mit Satteldach | `halt`, Satteldach |
+| Olching | 1972, niedriger S-Bahn-Bau | `postwar` (klein), kleiner Unterstand |
+
+### Geprüft
+- `node scripts/check-world.mjs`: Exit-Code 0 („62 Bahnhöfe, 62 Bahnhofsstile … Alle
+  Prüfungen bestanden“). `npm run build`: Exit-Code 0, Einzeldatei 1089 kB.
+- Neuer Node-Smoketest `qa/smoke-stations.mjs` (nicht versioniert, mit Canvas-Attrappe):
+  baut alle 463 Abschnitte mit Bahnhofsanteil über alle vier Strecken – 0 Fehler; Dreiecke
+  im Schnitt 62–91 Tausend pro Abschnitt, Maximum 161 Tausend.
+- Entwicklungsbrowser (Software-WebGL, 1280×720), Seitenansicht vom linken Bahnsteig:
+  Hamburg Hbf, Hamburg-Harburg, Lüneburg, Uelzen, Celle, Hannover Hbf, Göttingen,
+  Kassel-Wilhelmshöhe, Fulda, Würzburg, Ingolstadt, Nürnberg, München Hbf (Halle),
+  Holzkirchen, Lenggries, Garmisch-Partenkirchen, Mittenwald (nur Bahnsteig),
+  Berlin Hbf, Berlin-Spandau, Stendal, Wolfsburg, Bielefeld, Hamm, Dortmund, Essen,
+  Duisburg, Düsseldorf, Frankfurt Hbf, Frankfurt Flughafen, Mannheim, Vaihingen,
+  Stuttgart, Ulm, Augsburg – 33 Bahnhofsgebäude im Bild angesehen, keine JS-Fehler.
+  Draw Calls 116–171 in der jeweiligen Szene.
+- Vorher-Nachher: Hamburg Hbf vorher (`qa/m2-base-ice4-out.png` u. a., dunkler Kasten mit
+  Standardhalle) gegen jetzt (`qa/m3-hamburg2.png` Fassade, `qa/m3-hh-dev.png` Schild).
+- Unterwegs gefunden und behoben: verdeckte Schilder (Trägerkästen), Busch auf dem
+  Bahnsteig, dunkle Fenster ohne Rahmen, `glass is not defined` beim Fulda-Titel auf dem
+  Dach (Titel wird jetzt direkt in den Glas-Beutel gezeichnet; danach erneut geprüft:
+  Fulda, Würzburg, München ohne Fehler).
+- **Nicht geprüft / offen:** Die übrigen 27 Bahnhöfe (u. a. Hildesheim, Northeim,
+  Melsungen, Bad Hersfeld, Schlüchtern, Gemünden, Fürth, Allersberg, Kinding, Pfaffenhofen,
+  Dachau, Oebisfelde, Gifhorn, Lehrte, Minden, Herford, Gütersloh, Groß-Gerau, Biblis,
+  Esslingen, Göppingen, Geislingen, Günzburg, Mering, Olching, Köln, Mittenwald,
+  München-Pasing) wurden nicht als Gebäude fotografiert; sie laufen durch Stiltabelle, `check-world` und den Smoketest, der
+  einzeln fotografiert; sie laufen durch Stiltabelle, `check-world` und den Smoketest, der
+  Nachweis ist dort also technisch, nicht optisch. Köln Hbf, München Hbf und Mittenwald
+  liegen am Streckenende; der Zug hält dort am Bahnsteiganfang, das Gebäude steht weiter
+  vorn und war in der Seitenansicht nicht im Bild. Ein direkter Foto-Vergleich fand nicht
+  statt; die Vorbilddaten stammen aus der Recherche. Dach- und Hallenformen sind bewusst
+  vereinfacht (Comic-Stil), keine originalgetreuen Nachbauten.

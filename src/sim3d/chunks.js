@@ -427,6 +427,8 @@ function addVegetation(group, chunk, ctx, P, seed) {
     const accept = f > 0 ? 0.92 : onTunnelHill ? 0.74 : 0.12
     if (rng() > accept) continue
     if (inSettle(s, d)) continue
+    // Bahnhofsbereich freihalten (Empfangsgebäude, Vorplatz, Bauten bis 32 m quer zum Gleis)
+    if (ad < 32 && plan.stationZones.some(z => s > z.s0 && s < z.s1)) continue
     // Freihaltung an Überführungen: samt Rampenböschung (bis ~19 m quer zur Straße, bis ~64 m seitlich)
     if (data.overpasses.some(o => Math.abs(s - o.sM) < 19 && ad < 64)) continue
     addTree(u, d, (f > 0 ? 0.25 * (P.conifer > 0.5 ? 1 : 0) : 0) + (onTunnelHill ? 0.24 : 0), 0.85 + rng() * 0.45)
@@ -455,6 +457,8 @@ function addVegetation(group, chunk, ctx, P, seed) {
     // Auch an Überführungen samt Widerlager und Rampenböschung frei halten
     const sb = start + u
     if (data.overpasses.some(o => Math.abs(sb - o.sM) < 19 && Math.abs(d) < 16)) continue
+    // Auf Bahnsteigen und vor Empfangsgebäuden keine Sträucher pflanzen
+    if (plan.stationZones.some(z => sb > z.s0 && sb < z.s1)) continue
     const w = worldOf(chunk, u, d)
     const wi = waterInfluence(plan, start + u, d)
     if (wi && wi.w > 0.03) continue

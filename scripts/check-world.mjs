@@ -5,6 +5,7 @@ import { getAlignment, platformLengthFor } from '../src/sim3d/world/alignment.js
 import { getRoutePlan, RANK_RADIUS, riverS, tunnelAt, tunnelHillAt, tunnelTerrainColumns, tunnelLidAllows, TUNNEL_RIM, TUNNEL_GAP, TUNNEL_PORTAL_DEPTH, WATER_RIVER_DROP, WATER_LAKE_DROP } from '../src/sim3d/world/plan.js'
 import { terrainY } from '../src/sim3d/world/surface.js'
 import { REGIONS } from '../src/sim3d/world/regions.js'
+import { STATION_STYLES, getStationStyle } from '../src/sim3d/world/stationStyles.js'
 
 let failures = 0
 const fail = (msg) => { failures++; console.error('  FEHLER: ' + msg) }
@@ -15,7 +16,7 @@ const MAX_GRADE = 22 + 1e-6 // ‰, Obergrenze für sichtbare Trasse und Fahrphy
 const CURVE_LIMIT = 1 / 650 + 1e-9
 const STATION_RANK = new Set(['metro', 'hbf', 'bhf', 'halt'])
 
-console.log(`Deutschland-Weltprüfung · ${Object.keys(LINES).length} Strecken, ${Object.keys(STATIONS).length} Bahnhöfe`)
+console.log(`Deutschland-Weltprüfung · ${Object.keys(LINES).length} Strecken, ${Object.keys(STATIONS).length} Bahnhöfe, ${Object.keys(STATION_STYLES).length} Bahnhofsstile`)
 console.log(`Maßstab 1:${SCALE}, Regionen: ${Object.keys(REGIONS).length}`)
 
 // 1. Bahnhofsdaten
@@ -26,6 +27,43 @@ for (const [id, st] of Object.entries(STATIONS)) {
   ok(STATION_RANK.has(st.rank), `${id}: unbekannter Rang "${st.rank}"`)
   ok(Array.isArray(st.map) && st.map.length === 2, `${id}: Kartenposition fehlt`)
   ok(typeof st.name === 'string' && st.name.length > 1, `${id}: Name fehlt`)
+}
+
+// 1b. Bahnhofsstile: jeder Halt hat ein eigenes Aussehen, das in seinen Bahnhofsbereich passt
+const styleIds = Object.keys(STATION_STYLES)
+for (const id of Object.keys(STATIONS)) ok(styleIds.includes(id), `${id}: kein eigener Bahnhofsstil`)
+for (const id of styleIds) ok(!!STATIONS[id], `Stil für unbekannten Bahnhof ${id}`)
+const HALL_TYPES = new Set(['arch', 'vault', 'flat', 'wave', 'small'])
+const ROOF_TYPES = new Set(['gable', 'hip', 'flat'])
+const BUILD_KINDS = new Set(['hist', 'classic', 'brick', 'postwar', 'glass', 'alpine', 'halt', 'hundert', 'cube', 'pavilion', 'none'])
+for (const [id, st] of Object.entries(STATIONS)) {
+  const s = getStationStyle(st)
+  const pl = platformLengthFor(st)
+  const B = s.b, H = s.h
+  ok(B && typeof B === 'object', `${id}: Gebäudestil fehlt`)
+  ok(H && HALL_TYPES.has(H.type), `${id}: unbekannter Hallentyp ${H && H.type}`)
+  if (!B || B.kind === 'none') continue
+  ok(BUILD_KINDS.has(B.kind), `${id}: unbekannter Gebäudetyp ${B.kind}`)
+  ok(ROOF_TYPES.has(B.roofType), `${id}: unbekannter Dachtyp ${B.roofType}`)
+  ok(finite(B.start) && finite(B.len) && B.len >= 20, `${id}: Gebäudelänge unplausibel`)
+  ok(B.start >= -6, `${id}: Gebäude beginnt vor dem Bahnhofsbereich (${B.start})`)
+  ok(B.start + B.len <= pl + 30, `${id}: Gebäude ragt aus dem Bahnhofsbereich (${B.start + B.len} > ${pl + 30})`)
+  ok(B.x >= 11 && B.x + B.depth <= 33, `${id}: Gebäude reicht in den Stadtbereich (x+d=${B.x + B.depth})`)
+  ok(B.h >= 4.5 && B.h <= 24, `${id}: Gebäudehöhe unplausibel (${B.h})`)
+  ok(typeof B.wall === 'string' && typeof B.roof === 'string', `${id}: Farben fehlen`)
+  const ris = B.risalit ? (Array.isArray(B.risalit) ? B.risalit : [B.risalit]) : []
+  for (const r of ris) ok(r.w > 2 && r.w < B.len * 0.6 && (r.at ?? 0.5) > 0 && (r.at ?? 0.5) < 1, `${id}: Risalit unplausibel`)
+  for (const at of (B.tower ? (B.tower.twin ? [B.tower.at - B.tower.twin, B.tower.at + B.tower.twin] : [B.tower.at ?? 0.5]) : [])) {
+    ok(at > 0 && at < 1, `${id}: Turmposition außerhalb des Gebäudes (${at})`)
+  }
+  if (B.annex) {
+    ok(B.annex.start >= 6 && B.annex.start + B.annex.len <= pl + 30, `${id}: Anbau außerhalb des Bahnhofsbereichs`)
+  }
+  if (H.type === 'arch' || H.type === 'vault') {
+    const y0 = H.y0 ?? 4.9, ry = H.ry ?? 7.8, rx = H.rx ?? 11.4, cx = H.cx ?? 0.7
+    ok(y0 >= 4.2 && y0 + ry >= 9.5 && y0 + ry <= 18, `${id}: Hallenhöhe unplausibel (${y0 + ry})`)
+    ok(cx - rx <= -10.5 && cx + rx >= 10.5, `${id}: Halle deckt nicht beide Bahnsteige ab`)
+  }
 }
 
 // 2. Strecken

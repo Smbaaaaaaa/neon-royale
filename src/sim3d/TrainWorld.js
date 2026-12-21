@@ -516,6 +516,7 @@ export function createTrainWorld(canvas) {
       drawCalls: debug.drawCalls || 0, triangles: debug.triangles || 0, geometries: renderer.info.memory.geometries,
     }),
     resetOrbit: () => { orbit = { yaw: 0, elev: 0, zoom: 1 } },
+    setOrbit: (o = {}) => { if (o.yaw != null) orbit.yaw = o.yaw; if (o.elev != null) orbit.elev = o.elev; if (o.zoom != null) orbit.zoom = o.zoom },
   }
   if (import.meta.env?.DEV) {
     window.__trainWorld3d = { api, scene, camera, renderer, streamer, env, M, THREE, get plan() { return streamer.plan }, get trainView() { return trainView } }

@@ -242,7 +242,7 @@ export function makeSpeedSignTexture(num) {
   return canvasTexture(c)
 }
 
-export function makeStationTitleTexture(name) {
+export function makeStationTitleTexture(name, tone = 'dark') {
   const { c, ctx } = makeCanvas(2048, 160)
   ctx.clearRect(0, 0, 2048, 160)
   const label = (name || 'BAHNHOF').toUpperCase()
@@ -250,9 +250,16 @@ export function makeStationTitleTexture(name) {
   let fs = 118
   ctx.font = `800 ${fs}px ${FONT_COND}`
   while (ctx.measureText(label).width > 1900 && fs > 44) { fs -= 4; ctx.font = `800 ${fs}px ${FONT_COND}` }
-  ctx.fillStyle = 'rgba(20,16,12,0.55)'; ctx.fillText(label, 1030, 88)
-  ctx.fillStyle = '#2c2b29'; ctx.fillText(label, 1024, 82)
-  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillText(label, 1022, 79)
+  if (tone === 'light') {
+    // helle Schrift für dunkle Glasfronten und Dachschildkröten
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(label, 1030, 88)
+    ctx.fillStyle = '#f6f4ee'; ctx.fillText(label, 1024, 82)
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillText(label, 1022, 79)
+  } else {
+    ctx.fillStyle = 'rgba(20,16,12,0.55)'; ctx.fillText(label, 1030, 88)
+    ctx.fillStyle = '#2c2b29'; ctx.fillText(label, 1024, 82)
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillText(label, 1022, 79)
+  }
   return canvasTexture(c)
 }
 
