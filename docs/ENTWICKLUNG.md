@@ -745,7 +745,7 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
 
 ### Geprüft
 - `node scripts/check-world.mjs`: Exit-Code 0 („62 Bahnhöfe, 62 Bahnhofsstile … Alle
-  Prüfungen bestanden“). `npm run build`: Exit-Code 0, Einzeldatei 1089 kB.
+  Prüfungen bestanden“). `npm run build`: Exit-Code 0, Einzeldatei 1090 kB.
 - Neuer Node-Smoketest `qa/smoke-stations.mjs` (nicht versioniert, mit Canvas-Attrappe):
   baut alle 463 Abschnitte mit Bahnhofsanteil über alle vier Strecken – 0 Fehler; Dreiecke
   im Schnitt 62–91 Tausend pro Abschnitt, Maximum 161 Tausend.
@@ -763,6 +763,16 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
   Bahnsteig, dunkle Fenster ohne Rahmen, `glass is not defined` beim Fulda-Titel auf dem
   Dach (Titel wird jetzt direkt in den Glas-Beutel gezeichnet; danach erneut geprüft:
   Fulda, Würzburg, München ohne Fehler).
+- Nach erneuter Sichtprüfung der Fassaden nachgebessert:
+  - Hamburg: Die Kupferhaut der Bogenhalle lag als geschlossene Wand vor dem
+    Empfangsgebäude und verdeckte es. Jetzt ist die Halle verglast, Kupfer liegt nur auf
+    der Außenseite (Gegenseite des Gebäudes).
+  - Stationsnamen: Die Standardplatzierung wich Risalit, Turm oder Portikus nicht aus und
+    lag hinter Pilastern. Der Name wird jetzt frei von diesen Bauteilen platziert (Mitte,
+    sonst freie Seite, bei schmalen Fassaden kleinere Tafel) und 26 cm vor der Wand
+    geführt. Geprüft: `qa/fix-lueneburg.png` (vorher `qa/audit-lueneburg-titel.png`, Name
+    abgeschnitten), `qa/fix-badhersfeld.png` (vorher `qa/audit-bad-hersfeld.png`, Name
+    hinter dem Risalit), `qa/fix-hamburg.png`, `qa/fix-fulda.png`.
 - **Nicht geprüft / offen:** Die übrigen 27 Bahnhöfe (u. a. Hildesheim, Northeim,
   Melsungen, Bad Hersfeld, Schlüchtern, Gemünden, Fürth, Allersberg, Kinding, Pfaffenhofen,
   Dachau, Oebisfelde, Gifhorn, Lehrte, Minden, Herford, Gütersloh, Groß-Gerau, Biblis,

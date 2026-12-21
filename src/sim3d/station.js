@@ -707,18 +707,40 @@ function addBuilding(S, G, M, kit, st, style, P, Z, seg, owns, off) {
   }
 
   // ----- Stationsname -----
+  // Der Name darf nicht hinter Risalit, Turm oder Portikus liegen; bevorzugt wird die Mitte,
+  // sonst die freie Seite. Bei sehr schmalen Fassaden wird die Tafel schmaler.
+  const titleObstacles = [
+    ...risList.map(r => ({ at: r.at ?? 0.5, half: (r.w ?? 8) / 2 })),
+    ...(B.tower ? (B.tower.twin ? [B.tower.at - B.tower.twin, B.tower.at + B.tower.twin] : [B.tower.at ?? 0.5])
+      .map(at => ({ at, half: (B.tower.w ?? 5) / 2 })) : []),
+    ...(B.portico ? [{ at: B.portico.at ?? 0.5, half: (B.portico.w ?? 10) / 2 }] : []),
+  ]
+  const titleFits = (frac, planeW) => {
+    const dc = frac * B.len, textHalf = Math.max(1.5, planeW * 0.4), planeHalf = planeW / 2
+    if (dc - planeHalf < 0.6 || dc + planeHalf > B.len - 0.6) return false
+    return titleObstacles.every(o => Math.abs(dc - o.at * B.len) > o.half + textHalf + 0.4)
+  }
+  const placeTitle = (maxW, explicit, preferCenter) => {
+    const widths = [maxW, Math.min(maxW, B.len * 0.24), Math.min(maxW, B.len * 0.18)]
+    const cands = explicit != null ? [explicit] : []
+    cands.push(0.5, ...(preferCenter ? [] : [0.25]), 0.25, 0.75, 0.2, 0.8, 0.16, 0.84, 0.3, 0.7, 0.12, 0.88)
+    for (const w of widths) for (const c of cands) if (titleFits(c, w)) return { at: c, tw: w }
+    return { at: explicit ?? (preferCenter ? 0.5 : 0.25), tw: maxW }
+  }
   if (B.sign === 'facade' || B.sign === 'glass') {
-    const tw = Math.min(B.titleW ?? 21, B.len * 0.42)
+    const { at, tw } = placeTitle(Math.min(B.titleW ?? 21, B.len * 0.42), B.titleAt, false)
     const th = Math.min(1.25, tw * 0.055 + 0.2)
-    const dsT = bStart + B.len * (B.titleAt ?? 0.5)
+    const dsT = bStart + B.len * at
     if (owns(dsT)) {
-      const tx = B.kind === 'cube' ? bx - 0.36 : B.kind === 'pavilion' ? bx - 0.86 : B.style === 'curtain' ? bx - 0.34 : bx - 0.09
+      // 0,26 m vor der Wand: so liegen Pilaster (bis 0,18 m) und Fensterrahmen nicht vor der Schrift.
+      const tx = B.kind === 'cube' ? bx - 0.36 : B.kind === 'pavilion' ? bx - 0.86 : B.style === 'curtain' ? bx - 0.34 : bx - 0.26
       const ty = B.titleY ?? (B.kind === 'pavilion' ? 3.0 : B.kind === 'cube' ? 9.0 : bh - 1.2)
       G(sm.title, planeGeo(tw, th, { x: tx, y: ty, z: Z(dsT), ry: -PI / 2 }))
     }
   } else if (B.sign === 'roof') {
-    const tw = Math.min(B.titleW ?? 22, B.len * 0.5), th = tw * 0.085 + 0.25
-    const dsT = bStart + B.len * (B.titleAt ?? (risList.length ? 0.25 : 0.5))
+    const { at, tw } = placeTitle(Math.min(B.titleW ?? 22, B.len * 0.5), B.titleAt, true)
+    const th = tw * 0.085 + 0.25
+    const dsT = bStart + B.len * at
     if (owns(dsT)) {
       const z = Z(dsT), x = bx + 0.9, y = bh + 0.5 + th / 2 + 0.5
       S(M.settlement, boxGeo(0.34, th + 0.5, tw + 1.0, { x, y, z, c: '#2f3b44' }))
@@ -811,10 +833,10 @@ export function addStationChunk(group, chunk, zone, kit, M) {
       const zA = Z(b), zB = Z(a)
       if (!copper) G(M.shedGlass, archGrid(A, 0.055, PI - 0.055, zA, zB, 18))
       else {
-        // Kupfer nur an den Flanken, dazwischen die große Glaswand (wie in Hamburg)
-        S(M.settlement, colorize(archGrid(A, 0.016, PI * 0.3, zA, zB, 7), HS.copper || '#6fa391'))
-        S(M.settlement, colorize(archGrid(A, PI * 0.7, PI - 0.016, zA, zB, 7), HS.copper || '#6fa391'))
-        G(M.shedGlass, archGrid({ ...A, rx: A.rx + 0.06, ry: A.ry + 0.1 }, PI * 0.3 - 0.08, PI * 0.7 + 0.08, zA, zB, 12))
+        // Kupfer nur auf der Außenseite (Gegenseite des Empfangsgebäudes), dazwischen die große
+        // Glaswand – sonst verdeckt die Halle die Fassade (Hamburg).
+        G(M.shedGlass, archGrid(A, 0.055, PI - 0.055, zA, zB, 18))
+        S(M.settlement, colorize(archGrid(A, PI * 0.66, PI - 0.016, zA, zB, 7), HS.copper || '#6fa391'))
       }
       for (const th of [0.5, 1.0, PI / 2, PI - 1.0, PI - 0.5]) {
         const p = archP(A, th)
