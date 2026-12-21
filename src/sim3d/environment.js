@@ -193,6 +193,10 @@ export function createEnvironment(renderer, scene, { shadowSize = 2048 } = {}) {
     sky.material.uniforms.time.value = time
     groundDisc.position.x = camera.position.x
     groundDisc.position.z = camera.position.z
+    // Horizontfläche folgt der örtlichen Trassenhöhe (focus.y = Gleishöhe + 2,2 m) und liegt
+    // damit immer knapp unter dem Wasserspiegel – auch in Tieflagen unter NN, wo eine feste
+    // Höhe von −1,98 m sonst die ganze Landschaft verdecken würde.
+    groundDisc.position.y = focus.y - 4.6
     sun.position.copy(focus).addScaledVector(sunVec, 150)
     sun.target.position.copy(focus).addScaledVector(forward, 6)
     sun.target.updateMatrixWorld()

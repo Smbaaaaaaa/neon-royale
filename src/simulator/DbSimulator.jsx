@@ -227,6 +227,12 @@ export default function DbSimulator() {
       if (k === 'g') { e.preventDefault(); toggleMode(); return }
       if (k === 'c') { e.preventDefault(); cycleCamera(); return }
       if (k === 'm') { e.preventDefault(); toggleSound(); return }
+      if (k === 'h') {
+        e.preventDefault()
+        if (!viewRef.current.soundOn) { audioRef.current?.set(true); updateView({ soundOn: true }) }
+        audioRef.current?.horn()
+        return
+      }
       if (k === 'f') { e.preventDefault(); toggleFullscreen(); return }
       if (k === 'escape' || k === 'p') {
         if (v.picker) { if (k === 'escape') { e.preventDefault(); closePicker() } return }
@@ -373,7 +379,7 @@ export default function DbSimulator() {
           }
         }
         const playing = viewRef.current.stage === 'driving' && !viewRef.current.picker
-        audioRef.current?.update(drawState.speed / drawState.train.maxSpeed, playing)
+        audioRef.current?.update(drawState, playing)
       }
       raf = requestAnimationFrame(frame)
     }

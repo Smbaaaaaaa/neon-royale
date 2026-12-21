@@ -2,32 +2,39 @@ import * as THREE from 'three'
 import {
   boxGeo, rodGeo, colorize, mergeAll, meshFrom, mirrorGeometryZ, clamp, lerp, smoothstep,
 } from './geometry.js'
-import { makeDestinationTexture, makeSideLetteringTexture } from './textures.js'
+import { makeDestinationTexture, makeSideLetteringTexture, makeSaloonTexture, makeVestibuleTexture } from './textures.js'
 import { createCabInterior } from './cab.js'
 
 // ---------- Fahrzeugkonfiguration ----------
-// noseLen, Längen und Wagenzahl sind an reale Vorbilder angelehnt; IC 2 und ICE Spezial sind
-// bewusst als vereinfachte 3D-Varianten des gemeinsamen Baukastens gekennzeichnet.
+// Längen, Wagenzahl und Nasenform sind an reale Vorbilder angelehnt. Jede Baureihe hat
+// eine eigene Frontsilhouette (nose): ICE 4 kurz und hoch mit stumpfer Spitze, ICE 3 lang
+// und rund, IC 2 als hoher Doppelstock-Steuerwagen mit steiler Front, ICE Spezial lang und spitz.
+// tipW = Spitzenbreite (Anteil der Wagenbreite), tipRy/tipDrop = Höhe und Absenkung der Spitze,
+// wPow = Breitenverlauf, n0 = Querschnittsform an der Spitze.
 export const TRAIN_SPECS = {
   ice4: {
-    id: 'ice4', label: 'ICE 4', cars: 12, endLen: 28.6, midLen: 28.5, gap: 0.42, noseLen: 5.8,
+    id: 'ice4', label: 'ICE 4', cars: 12, endLen: 28.6, midLen: 28.5, gap: 0.42, noseLen: 5.4,
     body: { w: 1.5, cy: 2.31, ry: 1.59, n: 5.2 }, doubleDeck: false, pantographs: [1, 8], livery: 'ice4',
+    nose: { tipW: 0.22, tipRy: 0.24, tipDrop: 0.44, wPow: 0.42, n0: 2.05 },
     detailLevel: 'Detailmodell',
   },
   ice3: {
     id: 'ice3', label: 'ICE 3', cars: 8, endLen: 25.8, midLen: 24.8, gap: 0.40, noseLen: 7.0,
     body: { w: 1.5, cy: 2.31, ry: 1.59, n: 5.2 }, doubleDeck: false, pantographs: [1, 6], livery: 'ice3',
+    nose: { tipW: 0.17, tipRy: 0.16, tipDrop: 0.40, wPow: 0.52, n0: 2.0 },
     detailLevel: 'Variante',
   },
   ic2: {
     id: 'ic2', label: 'IC 2', cars: 5, endLen: 27.6, midLen: 26.6, gap: 0.45, noseLen: 4.4,
-    // Doppelstock: deutlich höherer Querschnitt mit zwei Fensterreihen (vereinfachte Variante).
+    // Doppelstock: deutlich höherer Querschnitt mit zwei Fensterreihen und steiler Steuerwagenfront.
     body: { w: 1.51, cy: 2.66, ry: 2.07, n: 5.8 }, doubleDeck: true, pantographs: [1, 3], livery: 'ic2',
+    nose: { tipW: 0.2, tipRy: 0.55, tipDrop: 0.5, wPow: 0.48, n0: 2.1 },
     detailLevel: 'Variante',
   },
   spezial: {
-    id: 'spezial', label: 'ICE Spezial', cars: 12, endLen: 30.0, midLen: 29.0, gap: 0.40, noseLen: 7.4,
+    id: 'spezial', label: 'ICE Spezial', cars: 12, endLen: 30.0, midLen: 29.0, gap: 0.40, noseLen: 7.6,
     body: { w: 1.52, cy: 2.31, ry: 1.59, n: 5.2 }, doubleDeck: false, pantographs: [1, 8], livery: 'spezial',
+    nose: { tipW: 0.10, tipRy: 0.10, tipDrop: 0.48, wPow: 0.58, n0: 2.0 },
     detailLevel: 'Sondervariante',
   },
 }
@@ -68,14 +75,15 @@ function noseParamsAt(spec, z) {
   const b = spec.body, nl = spec.noseLen
   const t = clamp(z / nl, 0, 1)
   if (t >= 1) return { ...b }
+  const no = spec.nose || {}
   const sm = smoothstep(0, 1, t)
-  const tipYc = b.cy - b.ry * 0.52
-  const tipRy = 0.07, tipW = Math.max(0.08, b.w * 0.075)
+  const tipYc = b.cy - b.ry * (no.tipDrop ?? 0.52)
+  const tipRy = no.tipRy ?? 0.07, tipW = Math.max(0.08, b.w * (no.tipW ?? 0.075))
   return {
-    w: tipW + (b.w - tipW) * Math.pow(t, 0.62),
+    w: tipW + (b.w - tipW) * Math.pow(t, no.wPow ?? 0.62),
     cy: lerp(tipYc, b.cy, sm),
     ry: lerp(tipRy, b.ry, sm),
-    n: lerp(2.15, b.n, Math.pow(sm, 0.8)),
+    n: lerp(no.n0 ?? 2.15, b.n, Math.pow(sm, 0.8)),
   }
 }
 function xAtY(P, y) {
@@ -194,8 +202,11 @@ function basisPlaneGeo(w, h, pos, xAxis, normal) {
 }
 
 // ---------- Materialien ----------
-function createTrainMaterials(liv) {
+function createTrainMaterials(liv, spec) {
   const mats = {}
+  const saloonTex = makeSaloonTexture(!!spec.doubleDeck)
+  const vestTex = makeVestibuleTexture()
+  mats.textures = [saloonTex, vestTex]
   mats.body = new THREE.MeshPhysicalMaterial({ color: liv.body, roughness: 0.27, metalness: liv.hot ? 0.45 : 0.14, clearcoat: 0.85, clearcoatRoughness: 0.12, envMapIntensity: 1.15 })
   mats.band = new THREE.MeshPhysicalMaterial({ color: liv.band, roughness: 0.3, metalness: 0.12, clearcoat: 0.7, clearcoatRoughness: 0.15, envMapIntensity: 1.05, side: THREE.DoubleSide })
   mats.roof = new THREE.MeshStandardMaterial({ color: liv.roof, roughness: 0.56, metalness: 0.32, envMapIntensity: 0.85, side: THREE.DoubleSide })
@@ -207,7 +218,10 @@ function createTrainMaterials(liv) {
   mats.steelLight = new THREE.MeshStandardMaterial({ color: '#8d979d', roughness: 0.36, metalness: 0.8 })
   mats.wheel = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.44, metalness: 0.68, envMapIntensity: 1.0 })
   mats.rubber = new THREE.MeshStandardMaterial({ color: '#171b1e', roughness: 0.92, metalness: 0.04 })
-  mats.glassSide = new THREE.MeshPhysicalMaterial({ color: liv.glassTint, roughness: 0.06, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.85, side: THREE.DoubleSide })
+  // Seitenfenster: Blick in den Fahrgastraum (Textur) plus Glasglanz aus der Umgebung
+  mats.glassSide = new THREE.MeshPhysicalMaterial({ map: saloonTex, color: liv.hot ? '#ffd9b0' : '#ffffff', roughness: 0.08, metalness: 0.28, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.45, side: THREE.DoubleSide })
+  // Beleuchteter Vorraum hinter den Türen (wird sichtbar, wenn die Türblätter auffahren)
+  mats.vestibule = new THREE.MeshStandardMaterial({ map: vestTex, roughness: 0.86, metalness: 0, side: THREE.DoubleSide })
   mats.windshield = new THREE.MeshPhysicalMaterial({ color: liv.hot ? '#1c0a0d' : '#0a141c', roughness: 0.045, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 2.0, transparent: true, opacity: 0.96, side: THREE.DoubleSide, depthWrite: true })
   mats.headLens = new THREE.MeshStandardMaterial({ color: liv.head, emissive: liv.headEmissive, emissiveIntensity: liv.hot ? 3.2 : 2.4, roughness: 0.25, metalness: 0.2 })
   mats.tailLight = new THREE.MeshStandardMaterial({ color: '#ff3b2f', emissive: '#ff2116', emissiveIntensity: 2.2, roughness: 0.3 })
@@ -284,6 +298,8 @@ function addWindowsAndBand(add, mats, spec, L, startZ, endZ, doorsZ) {
     const doorH = spec.doubleDeck ? 3.34 : 2.54, doorY = spec.doubleDeck ? 2.56 : 2.02
     for (const dz of doorsZ) {
       add(mats.trim, boxGeo(0.026, doorH, 1.16, { x: side * (xAtY(body, doorY) + 0.006), y: doorY, z: dz }))
+      // Beleuchteter Vorraum: leuchtet durch die geöffnete Tür, wird von den Türblättern verdeckt
+      add(mats.vestibule, new THREE.PlaneGeometry(1.08, doorH - 0.08).rotateY(side * Math.PI / 2).translate(side * (xAtY(body, doorY) + 0.022), doorY, dz))
       add(mats.steelLight, boxGeo(0.05, 0.05, 1.12, { x: side * (xAtY(body, 0.79) + 0.035), y: 0.79, z: dz }))
     }
   }
@@ -516,7 +532,8 @@ function addPantograph(add, mats, zC, roofTop) {
 export function buildTrainView(trainData, M) {
   const spec = getTrainSpec(trainData.id)
   const liv = LIVERIES[spec.livery] || LIVERIES.ice4
-  const mats = createTrainMaterials(liv)
+    const mats = createTrainMaterials(liv, spec)
+
   const root = new THREE.Group(); root.name = `train-${spec.id}`
   const { cars, totalLength } = getCarLayout(spec)
   const makeBucket = () => {
@@ -528,7 +545,7 @@ export function buildTrainView(trainData, M) {
   }
   const addMeshes = (bucket, group) => {
     for (const [mat, geos] of bucket.map) {
-      const noCast = mat === M.logoMat || mat === mats.glassSide || mat === mats.windshield || mat === mats.band
+      const noCast = mat === M.logoMat || mat === mats.glassSide || mat === mats.windshield || mat === mats.band || mat === mats.vestibule
       const mesh = meshFrom(geos, mat, { castShadow: !noCast, receiveShadow: true, name: 'train:' + (mat.name || 'part') })
       if (mesh) group.add(mesh)
     }
@@ -798,7 +815,8 @@ export function buildTrainView(trainData, M) {
       })
       wheelGeoBase.dispose(); leafGeoBase.dispose()
       for (const geos of midPkg.map.values()) for (const g of geos) g.dispose()
-      for (const m of Object.values(mats)) m.dispose()
+      for (const m of Object.values(mats)) { if (m && m.isMaterial) m.dispose() }
+      for (const t of mats.textures) t.dispose?.()
       if (letteringMat) { letteringMat.map?.dispose(); letteringMat.dispose() }
       if (frontDisplayMat.map) frontDisplayMat.map.dispose()
       frontDisplayMat.dispose(); glowMat.dispose()

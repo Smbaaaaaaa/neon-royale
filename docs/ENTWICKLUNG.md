@@ -240,6 +240,7 @@ eigenen Skript- oder Stildateien nach. Neu bauen mit `npm run build:single` oder
 | `T` | Türen öffnen/schließen (nur bei Stillstand) |
 | `G` | Fahrplan / Freie Fahrt |
 | `C` | Kamera wechseln (Außen, Führerstand, Verfolgung; im Tunnel automatisch angepasst) |
+| `H` | Signalhorn (schaltet den Ton bei Bedarf ein) |
 | `M` | Ton an/aus |
 | `F` | Vollbild |
 | `Esc` / `P` | Pause |
@@ -533,3 +534,88 @@ Grafikstil blieb unverändert; geprüft wurde wieder mit `node scripts/check-wor
 - **Weiter offen (nicht Teil dieses Durchgangs):** weitere Korridore (M6), Umstiege/Umleitungen,
   Open-Data-Anbindung, Detailstufen für einzelne Gebäudeteile (bisher nur Abschnittsstufe),
   Fahrzeuge auf Landstraßen und innerörtliche Nebenstraßen.
+
+## 12. Durchgang 02 – Fahrzeuge, Sound, Böschungen und ein Tiefland-Fehler
+
+Schwerpunkt dieses Durchgangs waren vier Bereiche mit direkt sichtbarem bzw. hörbarem Nutzen:
+Fahrzeugfronten, Fenster mit Blick in den Fahrgastraum, ein vollständiges synthetisches
+Soundsystem und die Überführungsböschungen. Bei den Tests kam ein schwerer Geländefehler
+hinzu, der sofort behoben wurde.
+
+### Fahrzeugfronten je Baureihe (`src/sim3d/trainModel.js`)
+- Bisher teilten sich alle Züge eine einzige Nasenform. Jetzt hat jede Baureihe eigene
+  Parameter (`spec.nose`: Spitzenbreite, Spitzenhöhe, Absenkung, Breitenverlauf, Querschnitt)
+  und eine eigene Nasenlänge:
+
+| Baureihe | Nasenlänge | Spitze | Charakter |
+| --- | --- | --- | --- |
+| ICE 4 | 5,4 m | breit (22 % der Wagenbreite), hoch (24 % des Querschnitts) | kurz, hoch, stumpf |
+| ICE 3 | 7,0 m | 17 %, 16 % | lang, rund, flach |
+| IC 2 | 4,4 m | 20 %, 55 % | hohe Doppelstockfront, steil |
+| ICE Spezial | 7,6 m | 10 %, 10 % | sehr lang und spitz |
+
+- Scheinwerfer, Zierstreifen, Führerstandsscheibe und Kupplung sitzen weiterhin auf der
+  parametrierten Karosserie und folgen der neuen Kontur (im Bild geprüft).
+
+### Fenster mit Blick in den Fahrgastraum (`textures.js`, `trainModel.js`)
+- `makeSaloonTexture(doubleDeck)` (512 × 256) ersetzt das fast schwarze Fensterglas: helle
+  Decke mit Lichtband, Gepäckablage, helle Fenster der Gegenseite, Sitzreihen mit Kopfstützen,
+  Haltestangen, Fahrgast-Silhouetten, diagonale Glasreflexe und Randabdunklung. Der IC 2 hat
+  eine eigene Doppelstock-Variante (tiefere Sitzreihen, kürzere Fenster).
+- Das Material ist jetzt ein `MeshPhysicalMaterial` mit Textur, Clearcoat und Umgebungs-
+  reflexion; der ICE Spezial behält seinen warmen Farbton. Die Texturen werden beim Abbau
+  des Zuges mit freigegeben (`mats.textures`, Material-Schleife mit `isMaterial`-Prüfung).
+- `makeVestibuleTexture()` (128 × 256): warmer, beleuchteter Vorraum mit Gang, gelber
+  Haltestange und Trittkante. Er liegt als eigene Fläche (`mats.vestibule`) in jeder Türnische
+  hinter den Türblättern und wird sichtbar, sobald die Türen auffahren.
+
+### Soundsystem (`src/simulator/audio.js`, `DbSimulator.jsx`)
+- Vollständig neu geschriebene Web-Audio-Synthese (keine Audiodateien), rund 15 Quellen:
+  tiefes Rollen (Tiefpass-Rauschen), Roll- und Laufgeräusch (Bandpass, wandert mit dem Tempo),
+  Fahrtwind (Hochpass, steigt quadratisch mit der Geschwindigkeit), Traktionsstrom
+  (Sägezahn + Dreieck, lastabhängig) mit leisem Inverter-Pfeifen, Bahnhofsatmosphäre
+  (nur nahe Bahnhof und unter 40 km/h, mit langsamer Frequenzwanderung), Bremsenquietschen
+  (nur beim Bremsen unter etwa 75 km/h), Türsignal und Türklack beim Schließen bzw. Öffnen,
+  Hinweis-Zweiklang bei Wechsel des nächsten Halts in Fahrt und ein Zweiklang-Signalhorn.
+- Alle Pegel werden mit `setTargetAtTime` geglättet; die Dynamikkompression verhindert
+  Übersteuern. Die Perspektive geht ein: im Führerstand sind Rollen und Wind gedämpft.
+- `update(drawState, playing)` ersetzt das alte `(ratio, active)`; Taste `H` löst das Horn aus
+  (und schaltet den Ton ein, falls nötig). Die Tastenliste im Startdialog nennt `H`.
+
+### Überführungsböschungen (`world/structures.js`)
+- Die Rampen hatten senkrechte grüne „Vorhänge“ statt Böschungen. Jetzt fallen echte Schrägen
+  vom Fahrbahnrand ins Gelände ab (Breite aus Höhendifferenz, höchstens 13 m, Neigung etwa
+  1 : 1,45) mit einem zweiten, flacheren Übergangsstreifen in hellerem Grün.
+- Auf der Böschungskante liegt eine Schutzplanke (Rundstab + Pfosten je Rammenteil), wo die
+  Straße mehr als 1,4 m über dem Gelände verläuft.
+
+### Behobener Fehler: Horizontfläche verdeckte Tiefland
+- Beim Testen auf Frankfurt–München (etwa km 2–3) lag die riesige grüne Horizontfläche
+  (`groundDisc`) fest auf −1,98 m und damit über der Trasse (dort −7,5 bis −10 m). Sie
+  verdeckte Landschaft, Gleis und Zug vollständig; es war nur eine grüne Fläche mit
+  Baumspitzen zu sehen.
+- Die Fläche folgt jetzt der örtlichen Trassenhöhe (`focus.y − 4,6`, also wie zuvor knapp
+  unter dem Wasserspiegel). Im Bild geprüft: Dorf, Kirche, Haltepunkt mit Person, Felder,
+  Bahnsteig und ICE 4 sind dort wieder vollständig sichtbar.
+
+### Geprüft (Entwicklungsbrowser, Software-WebGL, Qualitätsstufe 0,5)
+- `node scripts/check-world.mjs`: Exit-Code 0. `npm run build`: Einzeldatei 1056 kB.
+- Außen- und Seitenansichten aller vier Baureihen (Frankfurt–München, Frankfurt Hbf,
+  IC 2 auf offener Strecke, ICE Spezial am Bahnsteig): Fronten klar unterscheidbar,
+  Fenster zeigen Innenraum, keine JS-Fehler.
+- Offene Türen (ICE Spezial am Bahnsteig, Türwert 0,97): warmer Vorraum hinter den Türen
+  sichtbar.
+- Überführung bei km 0,70: Vorher-Nachher-Bild (`qa/m2-base-ice4-out.png` gegen
+  `qa/m2-overpass-after.png`): schräge, zweifarbige Böschungen statt grüner Wände, Front
+  des ICE 4 kürzer und höher.
+- Fahrt mit 235 km/h (ICE 4, km 5–5,9): Außenansicht mit Tempolinien, Führerstand mit
+  Instrumentenanzeige 250 km/h, Blickfeldweitung auf 64°, 292 Draw Calls, keine Fehler.
+- München–Mittenwald (ICE 3, km 4,2): Tunnelportal mit Schild, Berg, Nadelwald und Bahnsteig
+  vollständig verbunden; Führerstand mit Alpenblick.
+- Tiefland bei km 2–3 nach der Korrektur: vollständige Szene sichtbar.
+- Sound: Ein- und Ausschalten sowie Taste `H` ohne Fehler im Browser ausgeführt.
+- **Nicht geprüft / offen:** Der Klang wurde nicht angehört (nur Laufzeitfehler und
+  Zustandswechsel geprüft); Bildrate auf echter GPU nicht gemessen. Die Verfolgerkamera
+  taucht an der Überführung (km 0,70) kurz in das Widerlager ein. Am IC 2 sind an der
+  Nasenspitze kleine rote Streifenreste sichtbar. Ein begehbarer Innenraum, Tageszeiten
+  und Wetter gehören nicht zu diesem Durchgang; M6, Umstiege und Open Data bleiben offen.

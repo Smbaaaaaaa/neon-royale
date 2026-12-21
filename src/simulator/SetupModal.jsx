@@ -101,7 +101,7 @@ export default function SetupModal({ sel, train, route, onChange, onStart, onClo
   )
 }
 
-const KEYS = [['W / ↑', 'Fahren'], ['S / ↓', 'Bremsen'], ['T', 'Türen'], ['G', 'Fahrplan / Freie Fahrt'], ['C', 'Kamera wechseln'], ['M', 'Ton'], ['F', 'Vollbild'], ['Esc', 'Pause']]
+const KEYS = [['W / ↑', 'Fahren'], ['S / ↓', 'Bremsen'], ['T', 'Türen'], ['G', 'Fahrplan / Freie Fahrt'], ['C', 'Kamera wechseln'], ['H', 'Signalhorn'], ['M', 'Ton'], ['F', 'Vollbild'], ['Esc', 'Pause']]
 
 export function PauseOverlay({ train, route, onResume, onRestart, onPicker }) {
   return (

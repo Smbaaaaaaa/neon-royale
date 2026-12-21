@@ -258,21 +258,35 @@ export function addOverpassChunk(solid, M, ctx, P) {
       for (let i = 0; i < pts.length - 1; i++) {
         const A = pts[i], B = pts[i + 1]
         const x0 = A.x, x1 = B.x
-        const hwAsphalt = (roadW - 1.0) / 2, hwShoulder = roadW / 2 + 2.6
+        const hwAsphalt = (roadW - 1.0) / 2
         const yA = A.y, yB = B.y
         // Fahrbahn
         const a = [x0, yA, -hwAsphalt], b = [x1, yB, -hwAsphalt], c = [x1, yB, hwAsphalt], d = [x0, yA, hwAsphalt]
         const flip = sx > 0
         const asphalt = quad4(...(flip ? [b, a, d, c] : [a, b, c, d]).map(q => localPt(q[0], q[1] + 0.02, q[2])), '#3e4246')
         solid.add(M.settlement, asphalt)
-        // Bankette/Schultern zum Gelände
+        // Böschungen: echte Schrägen vom Fahrbahnrand ins Gelände statt senkrechter Flächen
+        const embW = (p) => clamp((p.y - p.gy) * 1.45, 1.4, 13)
+        const wA = embW(A), wB = embW(B)
+        const footYA = Math.max(A.gy - 0.12, A.y - wA / 1.45), footYB = Math.max(B.gy - 0.12, B.y - wB / 1.45)
         for (const sz of [-1, 1]) {
           const inner = [x0, yA, sz * hwAsphalt], innerB = [x1, yB, sz * hwAsphalt]
-          const outA = [x0, A.gy - 0.15, sz * hwShoulder], outB = [x1, B.gy - 0.15, sz * hwShoulder]
-          const q = sx * sz > 0
-            ? quad4(localPt(...inner), localPt(...innerB), localPt(...outB), localPt(...outA), '#6f7f52')
-            : quad4(localPt(...innerB), localPt(...inner), localPt(...outA), localPt(...outB), '#6f7f52')
-          solid.add(M.settlement, q)
+          const outA = [x0, footYA, sz * (hwAsphalt + wA)], outB = [x1, footYB, sz * (hwAsphalt + wB)]
+          const out2A = [x0, A.gy - 0.16, sz * (hwAsphalt + wA + 3.4)], out2B = [x1, B.gy - 0.16, sz * (hwAsphalt + wB + 3.4)]
+          if (sx * sz > 0) {
+            solid.add(M.settlement, quad4(localPt(...inner), localPt(...innerB), localPt(...outB), localPt(...outA), '#6f7f52'))
+            solid.add(M.settlement, quad4(localPt(...outA), localPt(...outB), localPt(...out2B), localPt(...out2A), '#7a8a5c'))
+          } else {
+            solid.add(M.settlement, quad4(localPt(...innerB), localPt(...inner), localPt(...outA), localPt(...outB), '#6f7f52'))
+            solid.add(M.settlement, quad4(localPt(...outB), localPt(...outA), localPt(...out2A), localPt(...out2B), '#7a8a5c'))
+          }
+          // Schutzplanke auf der Böschungskante, wo die Straße deutlich über dem Gelände liegt
+          const railZ = sz * (hwAsphalt - 0.32)
+          if (A.y - A.gy > 1.4 || B.y - B.gy > 1.4) {
+            const rail = rodGeo(localPt(x0, yA + 0.62, railZ), localPt(x1, yB + 0.62, railZ), 0.055, 4, '#a9b0b3')
+            if (rail) solid.add(M.settlement, rail)
+            addFr(0.08, 0.8, 0.08, { x: x0, y: yA + 0.4, z: railZ, c: '#8d9599' })
+          }
         }
       }
       // Laterne an der Brücke

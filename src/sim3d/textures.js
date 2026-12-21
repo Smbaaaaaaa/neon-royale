@@ -270,6 +270,96 @@ export function makeTunnelSignTexture(name) {
   return canvasTexture(c)
 }
 
+// ---------- Fahrzeug: Blick durch die Fenster in den Fahrgastraum ----------
+// Die Seitenfenster sind je Scheibe auf UV 0..1 gelegt; diese Textur gibt ihnen Tiefe:
+// helle Decke, Gepäckablage, Sitzreihen mit Kopfstützen, Fahrgäste und Glasreflexe.
+// Für Doppelstockwagen (IC 2) sind Decke und Sitzreihen tiefer angesetzt.
+export function makeSaloonTexture(doubleDeck = false) {
+  const { c, ctx } = makeCanvas(512, 256)
+  const rr = (x, y, w, h, r) => {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r)
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.fill()
+  }
+  // Raumtiefe: helle Decke oben, Wände in der Mitte, dunklerer Boden
+  const g = ctx.createLinearGradient(0, 0, 0, 256)
+  g.addColorStop(0, '#cfc6b2'); g.addColorStop(0.16, '#8f9088'); g.addColorStop(0.55, '#5a646b'); g.addColorStop(1, '#2f3942')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256)
+  if (doubleDeck) {
+    ctx.fillStyle = '#f0e4c6'; ctx.fillRect(0, 0, 512, 16)
+    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, 16, 512, 10)
+    ctx.fillStyle = '#7d858a'; ctx.fillRect(0, 26, 512, 7)
+  } else {
+    ctx.fillStyle = '#f2e6c8'; ctx.fillRect(0, 0, 512, 22)
+    ctx.fillStyle = 'rgba(255,236,196,0.35)'; ctx.fillRect(0, 22, 512, 26)
+    // Gepäckablage mit Streben
+    ctx.fillStyle = '#9aa3a8'; ctx.fillRect(0, 54, 512, 6)
+    ctx.fillStyle = 'rgba(20,24,28,0.35)'; ctx.fillRect(0, 60, 512, 8)
+    for (let x = 20; x < 512; x += 36) { ctx.fillStyle = 'rgba(30,36,42,0.30)'; ctx.fillRect(x, 46, 3, 8) }
+  }
+  // Fenster der Gegenseite als helle Flächen in der Tiefe
+  const baseY = doubleDeck ? 98 : 114
+  for (let k = 0; k < 5; k++) {
+    const x = 34 + k * 96, w = 64, h = doubleDeck ? 40 : 50
+    ctx.fillStyle = 'rgba(186,212,228,0.55)'; rr(x, baseY, w, h, 6)
+  }
+  // Sitzreihen mit Kopfstützen
+  const seatTop = doubleDeck ? 150 : 164
+  for (let k = 0; k < 9; k++) {
+    const x = 8 + k * 57, sw = 46
+    ctx.fillStyle = k % 2 ? '#33465a' : '#2c3d50'; rr(x, seatTop, sw, 132, 12)
+    ctx.fillStyle = k % 2 ? '#46607a' : '#3e566e'; rr(x + 12, seatTop - 9, sw - 24, 26, 9)
+    ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(x + 4, seatTop + 30, sw - 8, 4)
+  }
+  // Haltestangen
+  for (const x of [150, 388]) {
+    ctx.fillStyle = '#b9c0c4'; ctx.fillRect(x, doubleDeck ? 34 : 62, 5, 194)
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x + 5, doubleDeck ? 34 : 62, 3, 194)
+  }
+  // Fahrgast-Silhouetten
+  const pax = doubleDeck ? [[118, 0.8], [300, 0.62]] : [[92, 0.85], [272, 0.7], [440, 0.8]]
+  for (const [px, sc] of pax) {
+    ctx.fillStyle = 'rgba(28,24,22,0.82)'
+    ctx.beginPath(); ctx.arc(px, seatTop - 10 - 16 * sc, 17 * sc, 0, 6.283); ctx.fill()
+    rr(px - 26 * sc, seatTop - 10, 52 * sc, 34, 12)
+  }
+  // Glasreflexion (diagonale Schleier)
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'
+  const rg = ctx.createLinearGradient(0, 0, 512, 256)
+  rg.addColorStop(0, 'rgba(150,190,220,0)'); rg.addColorStop(0.34, 'rgba(160,200,230,0.14)'); rg.addColorStop(0.5, 'rgba(160,200,230,0.02)')
+  rg.addColorStop(0.72, 'rgba(170,205,230,0.10)'); rg.addColorStop(1, 'rgba(170,205,230,0)')
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, 512, 256)
+  ctx.restore()
+  // Vignette oben/unten (Fensterrahmen-Schatten)
+  const vg = ctx.createLinearGradient(0, 0, 0, 256)
+  vg.addColorStop(0, 'rgba(10,14,18,0.25)'); vg.addColorStop(0.12, 'rgba(10,14,18,0)'); vg.addColorStop(0.86, 'rgba(10,14,18,0)'); vg.addColorStop(1, 'rgba(10,14,18,0.35)')
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, 512, 256)
+  return canvasTexture(c)
+}
+
+// ---------- Fahrzeug: beleuchteter Vorraum hinter offenen Türen ----------
+export function makeVestibuleTexture() {
+  const { c, ctx } = makeCanvas(128, 256)
+  const g = ctx.createLinearGradient(0, 0, 0, 256)
+  g.addColorStop(0, '#f7edd4'); g.addColorStop(0.14, '#d9cdb2'); g.addColorStop(0.5, '#a79d8b')
+  g.addColorStop(0.8, '#6f6a60'); g.addColorStop(0.83, '#4f4b44'); g.addColorStop(1, '#3a3833')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 256)
+  // Lichtleiste an der Decke
+  ctx.fillStyle = '#fff6dd'; ctx.fillRect(14, 3, 100, 7)
+  // Blick in den Gang
+  ctx.fillStyle = 'rgba(52,48,42,0.55)'; ctx.fillRect(74, 44, 44, 160)
+  ctx.fillStyle = 'rgba(160,150,132,0.5)'; ctx.fillRect(80, 52, 32, 144)
+  // Trennwand / Haltestange
+  ctx.fillStyle = '#d7b83c'; ctx.fillRect(58, 36, 6, 172)
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(64, 36, 2, 172)
+  // Gelb markierte Trittstufe
+  ctx.fillStyle = '#e8c341'; ctx.fillRect(0, 206, 128, 6)
+  // Seitliche Abschattung
+  const vg = ctx.createLinearGradient(0, 0, 128, 0)
+  vg.addColorStop(0, 'rgba(0,0,0,0.30)'); vg.addColorStop(0.15, 'rgba(0,0,0,0)'); vg.addColorStop(0.85, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.30)')
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, 128, 256)
+  return canvasTexture(c)
+}
+
 export function makeGlowTexture() {
   const { c, ctx } = makeCanvas(128, 128)
   const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64)
