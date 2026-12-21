@@ -5,8 +5,8 @@ import { arcPoint, boxGeo, rodGeo, planeGeo, triGeo, cylGeo, mergeAll, colorize 
 import { terrainY } from './surface.js'
 import { worldAtSD, waterInfluence } from './plan.js'
 import { clamp, hash, mulberry32, shadeHex, lerpHex } from './noise.js'
-
-const CELL_S = 21, CELL_D = 19
+import { CELL_S, CELL_D, ROAD_HALF, WALK_W, streetCellType, isCrossLine, isLengthLine, isParkCell } from './streets.js'
+import { carColor } from './traffic.js'
 
 const STYLES = {
   brick: { walls: ['#8f4a3b', '#a05643', '#7c4236', '#b06a52', '#c9b9a6', '#e6dcc9', '#9a5b47'], roofs: ['#5a3c35', '#6f4437', '#4a403d', '#7d4a3c'], trim: '#e9e2d4' },
@@ -45,7 +45,8 @@ function addFoundation(solid, M, mat4, w, dp, gMin, gMax) {
   g.applyMatrix4(mat4); solid.add(M.settlement, g)
 }
 
-function addWindows(solid, M, mat4, { w, dp, h, floors, front = true, sides = true, warm = 0.06, band = false, trim = null, shutters = false }) {
+function addWindows(solid, M, mat4, { w, dp, h, floors, front = true, sides = true, warm = 0.06, band = false, trim = null, shutters = false, det = null }) {
+  const micro = det || solid
   const rows = Math.max(1, floors)
   const rowH = Math.min(3.1, (h - 1.3) / rows)
   for (let r = 0; r < rows; r++) {
@@ -73,16 +74,16 @@ function addWindows(solid, M, mat4, { w, dp, h, floors, front = true, sides = tr
         g.applyMatrix4(mat4); solid.add(M.settlementWindows, g)
         // echte Fensterrahmen: Simse, Sturz und Sprosse als 3D-Bauteile
         const fz = sz * (dp / 2 + 0.075), fc = trim || '#d9d2c4'
-        const sill = boxGeo(1.14, 0.075, 0.11, { x, y: y - 0.66, z: fz, c: fc }); sill.applyMatrix4(mat4); solid.add(M.settlement, sill)
-        const lintel = boxGeo(1.10, 0.065, 0.085, { x, y: y + 0.65, z: fz, c: fc }); lintel.applyMatrix4(mat4); solid.add(M.settlement, lintel)
-        const mull = boxGeo(0.055, 1.24, 0.07, { x, y, z: sz * (dp / 2 + 0.07), c: shadeHex(fc, 0.88) }); mull.applyMatrix4(mat4); solid.add(M.settlement, mull)
+        const sill = boxGeo(1.14, 0.075, 0.11, { x, y: y - 0.66, z: fz, c: fc }); sill.applyMatrix4(mat4); micro.add(M.settlement, sill)
+        const lintel = boxGeo(1.10, 0.065, 0.085, { x, y: y + 0.65, z: fz, c: fc }); lintel.applyMatrix4(mat4); micro.add(M.settlement, lintel)
+        const mull = boxGeo(0.055, 1.24, 0.07, { x, y, z: sz * (dp / 2 + 0.07), c: shadeHex(fc, 0.88) }); mull.applyMatrix4(mat4); micro.add(M.settlement, mull)
         if (shutters) {
           // aufklappbare Fensterläden links und rechts (typisch deutsch, als 3D-Bretter)
           const shC = hash(x * 2.7 + r * 5.3 + w) < 0.42 ? '#506b58' : hash(x * 1.3 + r * 2.1) < 0.5 ? '#7b5a43' : '#6d7f8a'
           for (const sx of [-1, 1]) {
-            const panel = boxGeo(0.28, 1.26, 0.065, { x: x + sx * 0.73, y, z: sz * (dp / 2 + 0.072), c: shC }); panel.applyMatrix4(mat4); solid.add(M.settlement, panel)
-            const brace = boxGeo(0.22, 0.07, 0.085, { x: x + sx * 0.73, y: y + 0.3, z: sz * (dp / 2 + 0.072), c: shadeHex(shC, 0.8) }); brace.applyMatrix4(mat4); solid.add(M.settlement, brace)
-            const brace2 = boxGeo(0.22, 0.07, 0.085, { x: x + sx * 0.73, y: y - 0.3, z: sz * (dp / 2 + 0.072), c: shadeHex(shC, 0.8) }); brace2.applyMatrix4(mat4); solid.add(M.settlement, brace2)
+            const panel = boxGeo(0.28, 1.26, 0.065, { x: x + sx * 0.73, y, z: sz * (dp / 2 + 0.072), c: shC }); panel.applyMatrix4(mat4); micro.add(M.settlement, panel)
+            const brace = boxGeo(0.22, 0.07, 0.085, { x: x + sx * 0.73, y: y + 0.3, z: sz * (dp / 2 + 0.072), c: shadeHex(shC, 0.8) }); brace.applyMatrix4(mat4); micro.add(M.settlement, brace)
+            const brace2 = boxGeo(0.22, 0.07, 0.085, { x: x + sx * 0.73, y: y - 0.3, z: sz * (dp / 2 + 0.072), c: shadeHex(shC, 0.8) }); brace2.applyMatrix4(mat4); micro.add(M.settlement, brace2)
           }
         }
       }
@@ -104,6 +105,7 @@ function addWindows(solid, M, mat4, { w, dp, h, floors, front = true, sides = tr
 function addHouse(solid, M, mat4, rr, o) {
   const { w, dp, h, floors, wall, roof, style } = o
   const hw = w / 2, hd = dp / 2
+  const det = o.det || solid
   const rh = 1.9 + rr() * 1.5
   const add = (mat, g) => { g.applyMatrix4(mat4); solid.add(mat, g) }
   add(M.settlement, box(w, h + 0.5, dp, { y: h / 2 - 0.15, c: wall }))
@@ -141,14 +143,15 @@ function addHouse(solid, M, mat4, rr, o) {
   add(M.settlementWindows, planeGeo(1.0, 2.05, { x: doorX, y: 1.05, z: hd + 0.1, c: '#3c3028' }))
   add(M.settlement, box(1.62, 0.12, 0.55, { x: doorX, y: 2.38, z: hd + 0.28, c: roof }))
   add(M.settlement, box(1.5, 0.12, 0.42, { x: doorX, y: 0.08, z: hd + 0.28, c: '#9a958c' }))
-  add(M.settlement, box(0.26, 0.2, 0.04, { x: doorX + 0.95, y: 1.78, z: hd + 0.07, c: '#e9e4d8' }))
+  const put = (g) => { g.applyMatrix4(mat4); det.add(M.settlement, g) }
+  put(box(0.26, 0.2, 0.04, { x: doorX + 0.95, y: 1.78, z: hd + 0.07, c: '#e9e4d8' }))
   // Regenfallrohr an der Hausecke
-  add(M.settlement, rodGeo([hw - 0.12, 0, hd + 0.07], [hw - 0.12, h + 0.05, hd + 0.07], 0.055, 5, trim))
+  put(rodGeo([hw - 0.12, 0, hd + 0.07], [hw - 0.12, h + 0.05, hd + 0.07], 0.055, 5, trim))
   // Traufe / Dachrinne entlang der Vorderkante
-  add(M.settlement, box(w + 0.9, 0.12, 0.16, { y: h - 0.02, z: hd + 0.48, c: shadeHex(roof, 0.72) }))
+  put(box(w + 0.9, 0.12, 0.16, { y: h - 0.02, z: hd + 0.48, c: shadeHex(roof, 0.72) }))
   add(M.settlement, box(w + 0.12, 0.14, dp + 0.12, { y: 2.86, c: shadeHex(wall, 0.84) }))
   if ((floors || 1) >= 2) add(M.settlement, box(w + 0.1, 0.12, dp + 0.1, { y: h - 0.45, c: shadeHex(wall, 0.86) }))
-  addWindows(solid, M, mat4, { w, dp, h, floors: floors || 1, warm: 0.07, sides: w < 9, trim, shutters: true })
+  addWindows(solid, M, mat4, { w, dp, h, floors: floors || 1, warm: 0.07, sides: w < 9, trim, shutters: true, det })
   // Gaube mit eigenem Fenster auf der Vorderseite
   if (w > 7.6) {
     const dx = w * 0.2, dy = h + rh * 0.38, dz = dp * 0.26
@@ -170,13 +173,13 @@ function addHouse(solid, M, mat4, rr, o) {
       if (by + 1.15 > h) continue
       const bx = w * 0.16, bw = Math.min(3.4, w * 0.42), bd = 0.85
       add(M.settlement, box(bw, 0.12, bd, { x: bx, y: by, z: hd + bd / 2, c: '#b7b1a6' }))
-      add(M.settlement, box(bw, 0.08, 0.08, { x: bx, y: by + 1.0, z: hd + bd, c: '#2f3a40' }))
+      put(box(bw, 0.08, 0.08, { x: bx, y: by + 1.0, z: hd + bd, c: '#2f3a40' }))
       for (const lx of [bx - bw / 2 + 0.06, bx, bx + bw / 2 - 0.06]) {
-        add(M.settlement, box(0.06, 1.0, 0.06, { x: lx, y: by + 0.52, z: hd + bd, c: '#2f3a40' }))
-        add(M.settlement, box(0.05, 1.0, 0.05, { x: lx, y: by + 0.52, z: hd + 0.16, c: '#2f3a40' }))
+        put(box(0.06, 1.0, 0.06, { x: lx, y: by + 0.52, z: hd + bd, c: '#2f3a40' }))
+        put(box(0.05, 1.0, 0.05, { x: lx, y: by + 0.52, z: hd + 0.16, c: '#2f3a40' }))
       }
       // Sichtschutz / Blumenkasten für etwas Wohnlichkeit
-      add(M.settlement, box(bw * 0.7, 0.2, 0.18, { x: bx, y: by + 0.38, z: hd + bd + 0.02, c: '#4f6c42' }))
+      put(box(bw * 0.7, 0.2, 0.18, { x: bx, y: by + 0.38, z: hd + bd + 0.02, c: '#4f6c42' }))
     }
   }
 }
@@ -188,7 +191,9 @@ function addRowHouse(solid, M, mat4, rr, o) {
 
 function addBlock(solid, M, mat4, rr, o) {
   const { w, dp, h, wall, roof, floors, band } = o
+  const det = o.det || solid
   const add = (mat, g) => { g.applyMatrix4(mat4); solid.add(mat, g) }
+  const put = (g) => { g.applyMatrix4(mat4); det.add(M.settlement, g) }
   add(M.settlement, box(w, h + 0.5, dp, { y: h / 2 - 0.1, c: wall }))
   add(M.settlement, box(w + 0.5, 0.32, dp + 0.5, { y: h + 0.16, c: roof }))
   add(M.settlement, box(w + 0.14, 0.42, dp + 0.14, { y: Math.min(3.1, h * 0.35), c: shadeHex(wall, 0.86) }))
@@ -201,13 +206,13 @@ function addBlock(solid, M, mat4, rr, o) {
   // Sockel, Gesims und echte Fensterrahmen
   add(M.settlement, box(w + 0.12, 0.55, dp + 0.12, { y: 0.28, c: shadeHex(wall, 0.78) }))
   add(M.settlement, box(w + 0.3, 0.22, dp + 0.3, { y: h - 0.25, c: shadeHex(wall, 0.84) }))
-  addWindows(solid, M, mat4, { w, dp, h, floors, warm: 0.1, band: band || floors >= 5, trim: '#d8d3c9' })
+  addWindows(solid, M, mat4, { w, dp, h, floors, warm: 0.1, band: band || floors >= 5, trim: '#d8d3c9', det })
   // Ladenzone / Eingang mit Schaufensterrahmen und Markise
   if (rr() < 0.72) {
     add(M.settlement, box(w * 0.62, 2.62, 0.14, { y: 1.5, z: dp / 2 + 0.04, c: '#6e6a63' }))
     add(M.settlementWindows, planeGeo(w * 0.55, 2.2, { x: 0, y: 1.38, z: dp / 2 + 0.12, c: '#31485a' }))
     for (const sx of [-1, 1]) add(M.settlementWindows, planeGeo(0.82, 1.9, { x: sx * w * 0.2, y: 1.45, z: dp / 2 + 0.135, c: rr() < 0.4 ? '#d6b46c' : '#3e5d70' }))
-    for (const sx of [-0.34, -0.11, 0.11, 0.34]) add(M.settlement, box(0.07, 2.25, 0.07, { x: w * sx, y: 1.38, z: dp / 2 + 0.15, c: '#2d3438' }))
+    for (const sx of [-0.34, -0.11, 0.11, 0.34]) put(box(0.07, 2.25, 0.07, { x: w * sx, y: 1.38, z: dp / 2 + 0.15, c: '#2d3438' }))
     const awn = ['#b23a30', '#2f6d54', '#c58a2a', '#3d5f86'][Math.floor(rr() * 4)]
     add(M.settlement, box(w * 0.66, 0.1, 1.15, { y: 2.95, z: dp / 2 + 0.62, rx: 0.22, c: awn }))
     add(M.settlement, box(w * 0.66, 0.24, 0.08, { y: 2.74, z: dp / 2 + 1.15, c: '#ece7da' }))
@@ -222,16 +227,18 @@ function addBlock(solid, M, mat4, rr, o) {
     for (const sx of [-0.28, 0.22]) {
       const bx = sx * w, bw = Math.min(4.0, w * 0.3), bd = 1.0
       add(M.settlement, box(bw, 0.14, bd, { x: bx, y: by, z: dp / 2 + bd / 2, c: '#b9b3a8' }))
-      add(M.settlement, box(bw, 0.07, 0.07, { x: bx, y: by + 1.05, z: dp / 2 + bd, c: '#343e43' }))
-      for (let k = -2; k <= 2; k++) add(M.settlement, box(0.045, 1.05, 0.045, { x: bx + k * bw * 0.2, y: by + 0.53, z: dp / 2 + bd, c: '#343e43' }))
-      add(M.settlement, box(bw * 0.8, 0.26, 0.2, { x: bx, y: by + 0.5, z: dp / 2 + bd + 0.03, c: '#4f6b43' }))
+      put(box(bw, 0.07, 0.07, { x: bx, y: by + 1.05, z: dp / 2 + bd, c: '#343e43' }))
+      for (let k = -2; k <= 2; k++) put(box(0.045, 1.05, 0.045, { x: bx + k * bw * 0.2, y: by + 0.53, z: dp / 2 + bd, c: '#343e43' }))
+      put(box(bw * 0.8, 0.26, 0.2, { x: bx, y: by + 0.5, z: dp / 2 + bd + 0.03, c: '#4f6b43' }))
     }
   }
 }
 
 function addTower(solid, M, mat4, rr, o) {
   const { w, dp, h, wall, glass } = o
+  const det = o.det || solid
   const add = (mat, g) => { g.applyMatrix4(mat4); solid.add(mat, g) }
+  const put = (g) => { g.applyMatrix4(mat4); det.add(M.settlement, g) }
   add(M.settlement, box(w, h, dp, { y: h / 2 - 0.2, c: wall }))
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(M.settlement, box(1.1, h + 0.6, 1.1, { x: sx * (w / 2 - 0.3), y: h / 2, z: sz * (dp / 2 - 0.3), c: wall }))
   // Glasflächen über die volle Höhe (leicht vor der Wand)
@@ -240,9 +247,9 @@ function addTower(solid, M, mat4, rr, o) {
   // Geschossbänder
   const bands = Math.min(18, Math.floor(h / 5))
   for (let i = 1; i <= bands; i++) add(M.settlement, box(w + 0.24, 0.3, dp + 0.24, { y: (h * 0.92 * i) / (bands + 1), c: shadeHex(wall, 0.82) }))
-  // vertikale Glas-/Betonrippen für eine klarere Silhouette
-  for (const sz of [-1, 1]) for (const fx of [-0.44, 0, 0.44]) add(M.settlement, box(0.32, h * 0.94, 0.22, { x: w * fx, y: h * 0.5, z: sz * (dp / 2 + 0.16), c: shadeHex(wall, 0.9) }))
-  for (const sx of [-1, 1]) for (const fz of [-0.44, 0, 0.44]) add(M.settlement, box(0.22, h * 0.94, 0.32, { x: sx * (w / 2 + 0.16), y: h * 0.5, z: dp * fz, c: shadeHex(wall, 0.9) }))
+  // vertikale Glas-/Betonrippen für eine klarere Silhouette (Feindetail, LOD-Stufe fern)
+  for (const sz of [-1, 1]) for (const fx of [-0.44, 0, 0.44]) put(box(0.32, h * 0.94, 0.22, { x: w * fx, y: h * 0.5, z: sz * (dp / 2 + 0.16), c: shadeHex(wall, 0.9) }))
+  for (const sx of [-1, 1]) for (const fz of [-0.44, 0, 0.44]) put(box(0.22, h * 0.94, 0.32, { x: sx * (w / 2 + 0.16), y: h * 0.5, z: dp * fz, c: shadeHex(wall, 0.9) }))
   add(M.settlement, box(w + 0.6, 0.6, dp + 0.6, { y: h + 0.15, c: '#5a5f63' }))
   add(M.settlement, box(w * 0.42, 3.0, dp * 0.42, { y: h + 1.8, c: '#6d7276' }))
   add(M.settlement, box(w * 0.56, 0.7, dp * 0.56, { x: w * 0.24, y: 0.6, z: dp / 2 + 0.3, c: shadeHex(wall, 0.7) }))
@@ -382,7 +389,7 @@ function addSchool(solid, M, mat4, rr, o) {
   add(M.settlement, box(w, h + 0.4, dp, { y: h / 2, c: wall }))
   add(M.settlement, box(w + 0.5, 0.4, dp + 0.5, { y: h + 0.2, c: roof }))
   add(M.settlement, box(w * 0.3, h * 0.55, dp + 0.3, { x: w * 0.1, y: h * 0.72, c: trims || shadeHex(wall, 0.9) }))
-  addWindows(solid, M, mat4, { w, dp, h, floors: 2, warm: 0.05, band: true })
+  addWindows(solid, M, mat4, { w, dp, h, floors: 2, warm: 0.05, band: true, det: o.det || null })
 }
 
 function addShop(solid, M, mat4, rr, o) {
@@ -399,7 +406,7 @@ function addFarm(solid, M, mat4, rr, o, bags, bagCtx) {
   const S = STYLES[o.style] || STYLES.plaster
   const wall = S.walls[Math.floor(rr() * S.walls.length)], roof = S.roofs[Math.floor(rr() * S.roofs.length)]
   // Bauernhaus
-  addHouse(solid, M, mat4, rr, { w: 9.5, dp: 7.5, h: 5.2, floors: 2, wall, roof, style: o.style, trim: S.trim })
+  addHouse(solid, M, mat4, rr, { w: 9.5, dp: 7.5, h: 5.2, floors: 2, wall, roof, style: o.style, trim: S.trim, det: o.det || null })
   // Scheune (großes Giebeldach)
   const bx = 11.5
   add(M.settlement, box(15, 6.2, 9.5, { x: bx, y: 3.0, c: '#7a5a44' }))
@@ -522,9 +529,51 @@ function addLandmark(solid, M, mat4, rr, lm) {
   }
 }
 
+// ---------- Straßen, Parks und Stadtverkehr ----------
+const TREE_LEAVES = ['#4d7844', '#5b8748', '#41693e', '#6b8e4c']
+const STREET_COL = {
+  asphalt: '#3f4448', walk: '#c8c4b9', curb: '#8e8c85', verge: '#7d915c', line: '#e9e5d7',
+  grass: '#6f8d54', path: '#cfc4a7', stone: '#b7b1a4',
+}
+
+/** Farbiges Viereck mit vier Eckpunkten [x, y, z]. */
+function coloredQuad(pts, color) {
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...pts[0], ...pts[1], ...pts[2], ...pts[0], ...pts[2], ...pts[3]], 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2))
+  g.computeVertexNormals()
+  colorize(g, color)
+  return g
+}
+
+/** Kleiner Stadtbaum (Stamm + zwei niedrige Blattballen) für Grünstreifen und Parks. */
+function addSmallTree(bag, M, x, y, z, sc, leafCol) {
+  const c1 = new THREE.IcosahedronGeometry(1, 0); c1.scale(1.2 * sc, 1.02 * sc, 1.2 * sc); c1.translate(0, 3.55 * sc, 0); colorize(c1, leafCol)
+  const c2 = new THREE.IcosahedronGeometry(1, 0); c2.scale(0.85 * sc, 0.75 * sc, 0.85 * sc); c2.translate(0.42 * sc, 4.3 * sc, 0.2 * sc); colorize(c2, shadeHex(leafCol, 1.08))
+  const tr = cylGeo(0.11 * sc, 0.18 * sc, 2.9 * sc, 6, { y: 1.45 * sc, c: '#6b523d' })
+  const merged = mergeAll([tr, c1, c2])
+  merged.translate(x, y, z)
+  bag.add(M.settlement, merged)
+}
+
+/** Längster zusammenhängender Bereich einer Zellreihe (für durchgehende Straßen). */
+function longestRun(vals) {
+  if (!vals || !vals.length) return null
+  const a = [...new Set(vals)].sort((x, y) => x - y)
+  let best = [a[0], a[0]], start = a[0], prev = a[0]
+  for (let k = 1; k < a.length; k++) {
+    if (a[k] === prev + 1) prev = a[k]
+    else { if (prev - start > best[1] - best[0]) best = [start, prev]; start = a[k]; prev = a[k] }
+  }
+  if (prev - start > best[1] - best[0]) best = [start, prev]
+  return best
+}
+
 // ---------- Siedlungsabschnitt bauen ----------
 export function addSettlementChunk(solid, M, ctx, P, seedBase) {
   const { chunk, align, plan } = ctx
+  const detailBag = ctx.detailBag || null
+  const traffic = ctx.traffic || null
   const kappa = chunk.kappa, cs = chunk.start, pe = chunk.pose
   const sA = cs - 4, sB = cs + chunk.chunk + 4
   const toWorld = (lx, lz) => ({ x: pe.x + lx * Math.cos(pe.h) - lz * Math.sin(pe.h), z: pe.z + lx * Math.sin(pe.h) + lz * Math.cos(pe.h) })
@@ -550,6 +599,200 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
     if (n.includes('stuttgart')) return 'stuttgart'
     if (n.includes('karlsruhe')) return 'karlsruhe'
     return null
+  }
+
+  const detailOf = detailBag || solid
+  const CH = chunk.chunk || 64
+  const toLocal = (s, d) => arcPoint(kappa, s - cs, d)
+  const cellBase = { s: 0, d: 0 }
+  const surf = (bag, color, corners, yOff) => {
+    const pts = corners.map(([s, d]) => { const p = toLocal(s, d); return [p.x, groundAt(s, d) + yOff, p.z] })
+    bag.add(M.settlement, coloredQuad(pts, color))
+  }
+  const strip = (bag, color, du0, du1, dd0, dd1, off) => {
+    const a = Math.min(du0, du1), b = Math.max(du0, du1), c = Math.min(dd0, dd1), e2 = Math.max(dd0, dd1)
+    surf(bag, color, [[cellBase.s + a, cellBase.d + c], [cellBase.s + b, cellBase.d + c], [cellBase.s + b, cellBase.d + e2], [cellBase.s + a, cellBase.d + e2]], off)
+  }
+
+  function addParkedCar(s, d, axis, rng) {
+    if (!traffic) return
+    const p = toLocal(s, d), p2 = axis === 'd' ? toLocal(s, d + 0.8) : toLocal(s + 0.8, d)
+    const yaw = Math.atan2(-(p2.z - p.z), p2.x - p.x)
+    const isVan = rng() < 0.16
+    const it = {
+      mode: 'static', x: p.x, y: groundAt(s, d) + 0.14, z: p.z,
+      yaw: yaw + (rng() < 0.5 ? Math.PI : 0), scale: isVan ? 0.94 : 0.9 + rng() * 0.12,
+      color: isVan ? ['#e8e6df', '#dad7cf', '#c3c7ca'][Math.floor(rng() * 3)] : carColor(rng()),
+    }
+    ;(isVan ? traffic.van : traffic.car).push(it)
+  }
+
+  function addStreetCell(i, j, kind, sCell, dCell, rng) {
+    cellBase.s = sCell; cellBase.d = dCell
+    const hs = CELL_S / 2, hd = CELL_D / 2, R = ROAD_HALF, S1 = R + WALK_W
+    const cross = kind === 'cross' || kind === 'junction'
+    const along = kind === 'length' || kind === 'junction'
+    if (cross) {
+      strip(solid, STREET_COL.asphalt, -R, R, -hd, hd, 0.10)
+      if (kind === 'cross') {
+        for (const sx of [-1, 1]) {
+          strip(solid, STREET_COL.walk, sx * R, sx * S1, -hd, hd, 0.17)
+          strip(solid, STREET_COL.curb, sx * (R - 0.02), sx * (R + 0.22), -hd, hd, 0.19)
+          strip(solid, STREET_COL.verge, sx * S1, sx * hs, -hd, hd, 0.13)
+        }
+        for (const dd of [-6.6, 0, 6.6]) strip(solid, STREET_COL.line, -0.07, 0.07, dd - 1.2, dd + 1.2, 0.115)
+      }
+    }
+    if (along) {
+      strip(solid, STREET_COL.asphalt, -hs, hs, -R, R, kind === 'junction' ? 0.112 : 0.10)
+      if (kind === 'length') {
+        for (const sz of [-1, 1]) {
+          strip(solid, STREET_COL.walk, -hs, hs, sz * R, sz * S1, 0.17)
+          strip(solid, STREET_COL.curb, -hs, hs, sz * (R - 0.02), sz * (R + 0.22), 0.19)
+          strip(solid, STREET_COL.verge, -hs, hs, sz * S1, sz * hd, 0.13)
+        }
+        for (const du of [-6.6, 0, 6.6]) strip(solid, STREET_COL.line, du - 1.2, du + 1.2, -0.07, 0.07, 0.115)
+      }
+    }
+    if (kind === 'junction') {
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        strip(solid, STREET_COL.walk, sx * R, sx * hs, sz * R, sz * hd, 0.17)
+        strip(solid, STREET_COL.curb, sx * (R - 0.02), sx * (R + 0.22), sz * R, sz * hd, 0.19)
+        strip(solid, STREET_COL.curb, sx * R, sx * hs, sz * (R - 0.02), sz * (R + 0.24), 0.19)
+      }
+      // Zebrastreifen über beide Straßen
+      for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
+        const off = R + 1.0 + k * 0.85
+        strip(solid, STREET_COL.line, -R + 0.5, R - 0.5, side * off, side * (off + 0.45), 0.125)
+        strip(solid, STREET_COL.line, side * off, side * (off + 0.45), -R + 0.5, R - 0.5, 0.125)
+      }
+    }
+    // ---- Straßenlaterne ----
+    if (rng() < (kind === 'junction' ? 0.9 : 0.62)) {
+      let ls, ld, ts, td
+      if (kind === 'cross') { const sx = rng() < 0.5 ? 1 : -1, dd = (rng() < 0.5 ? 1 : -1) * (hd - 2.4); ls = sCell + sx * (S1 + 0.9); ld = dCell + dd; ts = sCell; td = dCell + dd }
+      else if (kind === 'length') { const sz = rng() < 0.5 ? 1 : -1, du = (rng() < 0.5 ? 1 : -1) * (hs - 2.2); ls = sCell + du; ld = dCell + sz * (S1 + 0.9); ts = sCell + du; td = dCell }
+      else { const sx = rng() < 0.5 ? 1 : -1, sz = rng() < 0.5 ? 1 : -1; ls = sCell + sx * (R + 2.0); ld = dCell + sz * (R + 2.0); ts = sCell; td = dCell }
+      const p = toLocal(ls, ld), gy = groundAt(ls, ld), c = toLocal(ts, td)
+      const dx = c.x - p.x, dz = c.z - p.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl
+      solid.add(M.settlement, boxGeo(0.3, 0.5, 0.3, { x: p.x, y: gy + 0.25, z: p.z, c: '#6e6f6b' }))
+      solid.add(M.settlement, boxGeo(0.13, 5.5, 0.13, { x: p.x, y: gy + 2.95, z: p.z, c: '#4b555b' }))
+      const arm = rodGeo([p.x, gy + 5.6, p.z], [p.x + ux * 1.0, gy + 5.75, p.z + uz * 1.0], 0.05, 5, '#4b555b')
+      if (arm) solid.add(M.settlement, arm)
+      solid.add(M.settlement, boxGeo(0.62, 0.12, 0.3, { x: p.x + ux * 1.05, y: gy + 5.73, z: p.z + uz * 1.05, ry: Math.atan2(-uz, ux), c: '#f4ebc8' }))
+    }
+    // ---- Bäume im Grünstreifen ----
+    const nTrees = kind === 'junction' ? 0 : (rng() < 0.75 ? 1 : 0) + (rng() < 0.35 ? 1 : 0)
+    for (let t = 0; t < nTrees; t++) {
+      let ts, td
+      if (kind === 'cross') { const sx = rng() < 0.5 ? 1 : -1; ts = sCell + sx * (S1 + 0.5 + rng() * 1.0); td = dCell + (rng() * 2 - 1) * (hd - 2.4) }
+      else { const sz = rng() < 0.5 ? 1 : -1; td = dCell + sz * (S1 + 0.45 + rng() * 0.8); ts = sCell + (rng() * 2 - 1) * (hs - 2.4) }
+      const p = toLocal(ts, td), gy = groundAt(ts, td)
+      addSmallTree(detailOf, M, p.x, gy, p.z, 0.82 + rng() * 0.36, TREE_LEAVES[Math.floor(rng() * TREE_LEAVES.length)])
+    }
+    // ---- Geparkte Fahrzeuge am Fahrbahnrand ----
+    if (traffic && kind === 'cross') {
+      for (const sx of [-1, 1]) {
+        if (rng() > 0.55) continue
+        const slot = [-6.6, 0, 6.6][Math.floor(rng() * 3)]
+        addParkedCar(sCell + sx * 3.4, dCell + slot, 'd', rng)
+      }
+    } else if (traffic && kind === 'length') {
+      for (const sz of [-1, 1]) {
+        if (rng() > 0.55) continue
+        const slot = [-7.2, 0, 7.2][Math.floor(rng() * 3)]
+        addParkedCar(sCell + slot, dCell + sz * 3.4, 's', rng)
+      }
+    }
+  }
+
+  function addParkCell(sCell, dCell, rng) {
+    cellBase.s = sCell; cellBase.d = dCell
+    const hs = CELL_S / 2, hd = CELL_D / 2
+    strip(solid, STREET_COL.grass, -hs, hs, -hd, hd, 0.13)
+    strip(solid, STREET_COL.path, 3.4, hs, -1.25, 1.25, 0.18)
+    strip(solid, STREET_COL.path, -1.25, 1.25, 3.4, hd, 0.18)
+    const c = toLocal(sCell, dCell), gy = groundAt(sCell, dCell)
+    const plaza = new THREE.CylinderGeometry(3.95, 4.2, 0.9, 18).translate(c.x, gy - 0.22, c.z)
+    solid.add(M.settlement, colorize(plaza, STREET_COL.stone))
+    if (M.water) {
+      const basin = new THREE.CylinderGeometry(1.75, 1.95, 0.56, 14).translate(c.x, gy + 0.5, c.z)
+      solid.add(M.settlement, colorize(basin, '#a9a498'))
+      const water = new THREE.CylinderGeometry(1.5, 1.5, 0.06, 14).translate(c.x, gy + 0.8, c.z)
+      solid.add(M.water, water)
+      solid.add(M.settlement, colorize(new THREE.CylinderGeometry(0.2, 0.32, 1.25, 10).translate(c.x, gy + 1.2, c.z), '#b3aea2'))
+      solid.add(M.settlement, colorize(new THREE.CylinderGeometry(0.62, 0.24, 0.24, 12).translate(c.x, gy + 1.86, c.z), '#b3aea2'))
+    }
+    // Bänke und Blumenbeete
+    for (const [du, dd] of [[6.4, -3.6], [-3.8, 6.2]]) {
+      const p = toLocal(sCell + du, dCell + dd), y = groundAt(sCell + du, dCell + dd)
+      solid.add(M.settlement, boxGeo(0.55, 0.1, 2.1, { x: p.x, y: y + 0.55, z: p.z, c: '#7a5b3c' }))
+      solid.add(M.settlement, boxGeo(0.1, 0.52, 2.1, { x: p.x - 0.26, y: y + 0.86, z: p.z, c: '#7a5b3c' }))
+      for (const dz of [-0.8, 0.8]) solid.add(M.settlement, boxGeo(0.5, 0.55, 0.08, { x: p.x, y: y + 0.28, z: p.z + dz, c: '#3a444a' }))
+    }
+    for (const [du, dd, col] of [[-5.8, -5.2, '#b6513f'], [-6.6, 4.2, '#d7a43a'], [4.6, 5.9, '#8a4f7a']]) {
+      const p = toLocal(sCell + du, dCell + dd), y = groundAt(sCell + du, dCell + dd)
+      solid.add(M.settlement, boxGeo(1.9, 0.32, 1.1, { x: p.x, y: y + 0.28, z: p.z, c: '#6c8752' }))
+      solid.add(M.settlement, boxGeo(1.5, 0.16, 0.8, { x: p.x, y: y + 0.5, z: p.z, c: col }))
+    }
+    for (const [du, dd] of [[-6.2, -1.6], [5.6, -6.2], [-5.8, 6.6], [6.6, 5.4], [1.8, -6.4]]) {
+      const p = toLocal(sCell + du, dCell + dd), y = groundAt(sCell + du, dCell + dd)
+      addSmallTree(detailOf, M, p.x, y, p.z, 0.9 + rng() * 0.4, TREE_LEAVES[Math.floor(rng() * TREE_LEAVES.length)])
+    }
+  }
+
+  function sampleRoadYs(sFrom, dFrom, sTo, dTo, step) {
+    const len = Math.hypot(sTo - sFrom, dTo - dFrom)
+    const n = Math.max(2, Math.ceil(len / step) + 1)
+    const arr = new Float32Array(n)
+    for (let k = 0; k < n; k++) {
+      const t = k / (n - 1)
+      arr[k] = groundAt(sFrom + (sTo - sFrom) * t, dFrom + (dTo - dFrom) * t) + 0.09
+    }
+    return { ys: arr, yStep: len / (n - 1) }
+  }
+
+  function addLineTraffic(crossValid, lengthValid, o) {
+    if (!traffic) return
+    const LANE = 1.33 // Spurmitte: genug Abstand zu den geparkten Fahrzeugen (Mitte bei ±3,4 m)
+    const rng = mulberry32((hash(o.seed * 5.1 + chunk.index * 3.7) * 4294967296) | 0)
+    for (const [i, js] of crossValid) {
+      const run = longestRun(js)
+      if (!run || run[1] - run[0] < 1) continue
+      const sLine = o.sC + i * CELL_S
+      const dMin = o.dC + run[0] * CELL_D - 8.2, dMax = o.dC + run[1] * CELL_D + 8.2
+      for (const dir of [1, -1]) {
+        if (rng() < 0.15) continue
+        // Rechtsverkehr: in +d-Richtung liegt die rechte Spur bei kleinerem s
+        const lane = dir > 0 ? -LANE : LANE
+        const { ys, yStep } = sampleRoadYs(sLine + lane, dMin, sLine + lane, dMax, 5)
+        const isVan = rng() < 0.22
+        ;(isVan ? traffic.van : traffic.car).push({
+          mode: 'cross', kappa, sRel: sLine - cs, dMin, dMax, lane, dir,
+          speed: 6.2 + rng() * 3.4, phase: rng(), ys, yStep, scale: isVan ? 0.94 : 0.9 + rng() * 0.12,
+          color: isVan ? '#e6e3dc' : carColor(rng()),
+        })
+      }
+    }
+    for (const [j, is] of lengthValid) {
+      const run = longestRun(is)
+      if (!run || run[1] - run[0] < 1) continue
+      const dLine = o.dC + j * CELL_D
+      const uMin = Math.max(1, o.sC + run[0] * CELL_S - cs - 7.5)
+      const uMax = Math.min(CH - 1, o.sC + run[1] * CELL_S - cs + 7.5)
+      if (uMax - uMin < 18) continue
+      for (const dir of [1, -1]) {
+        if (rng() < 0.25) continue
+        const lane = dir > 0 ? LANE : -LANE
+        const { ys, yStep } = sampleRoadYs(cs + uMin, dLine + lane, cs + uMax, dLine + lane, 4)
+        const isVan = rng() < 0.2
+        ;(isVan ? traffic.van : traffic.car).push({
+          mode: 'length', kappa, cs, d: dLine, lane, uMin, uMax, dir,
+          speed: 6.2 + rng() * 3.0, phase: rng(), ys, yStep, scale: isVan ? 0.94 : 0.9 + rng() * 0.12,
+          color: isVan ? '#e6e3dc' : carColor(rng()),
+        })
+      }
+    }
   }
 
   // ---- Wahrzeichen ----
@@ -590,31 +833,31 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
       const yaw = -p.h + (o.side < 0 ? Math.PI : 0) + (rr() - 0.5) * 0.25
       const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x, gyMax + 0.1, p.z)
       addFoundation(solid, M, m, 34, 26, gy - 1.5, gyMax + 0.1)
-      addFarm(solid, M, m, rr, { style: styleProf }, null, null)
+      addFarm(solid, M, m, rr, { style: styleProf, det: detailOf }, null, null)
       continue
     }
     const i0 = Math.ceil((sA - o.sC) / CELL_S), i1 = Math.floor((sB - o.sC) / CELL_S)
     const jMax = Math.floor((o.Rd + 20) / CELL_D)
+    const isCityS = o.kind === 'city'
+    const cityKeyS = cityKeyOf(o)
+    const crossValid = new Map(), lengthValid = new Map()
     for (let i = i0; i <= i1; i++) {
       for (let j = -jMax; j <= jMax; j++) {
         const sCell = o.sC + i * CELL_S, dCell = o.dC + j * CELL_D
         const ex = (sCell - o.sC) / o.Rs, ey = (dCell - o.dC) / o.Rd
         const e = ex * ex + ey * ey
-        if (e > 1) continue
+        const streetKind = isCityS ? streetCellType(i, j) : null
+        if (e > (streetKind ? 1.08 : 1)) continue
         if (sCell < align.leadIn - 40 || sCell > plan.total - 30) continue
         const ad = Math.abs(dCell)
-        if (ad < 15 || ad > 440) continue
+        if (ad < 16 || ad > 440) continue
         // Bahnhofsgebäude und Vorplatz freihalten
         if (plan.inStationZone(sCell, 0) && ad < 34) continue
         // Wasser freihalten
         const wI = waterInfluence(plan, sCell, dCell)
         if (wI && wI.w > 0.12) continue
-        // Wahrzeichen freihalten
-        if (lmList.some(l => Math.abs(l.sM - sCell) < 54 && Math.abs(l.d - dCell) < 50)) continue
-        const rr = mulberry32((hash(o.seed * 3.7 + i * 12.9898 + j * 78.233) * 4294967296) | 0)
-        const h0 = rr(), h1 = rr(), h2 = rr(), h3 = rr(), h4 = rr(), h5 = rr(), h6 = rr()
-        const edgeFall = 1 - 0.45 * Math.pow(e, 1.5)
-        const dens = (o.density ?? 0.6) * edgeFall * (o.kind === 'city' ? (0.62 + 0.5 * (P.settleDensity ?? 0.5)) : 0.8)
+        // Wahrzeichen freihalten (Skyline mit großer Sockelfläche)
+        if (lmList.some(l => Math.abs(l.sM - sCell) < (l.type === 'skyline' ? 132 : 58) && Math.abs(l.d - dCell) < (l.type === 'skyline' ? 104 : 52))) continue
         // Gelände am Bauplatz prüfen: Auf hohen Lagen und steilen Hängen über dem Gleis
         // wird nicht gebaut (sonst stehen Häuserreihen wie Treppen am Berg, besonders in den Alpen).
         const p = arcPoint(kappa, sCell - cs, dCell)
@@ -623,6 +866,24 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
         const gE = groundAt(sCell + 8, dCell), gW = groundAt(sCell - 8, dCell)
         const gMin = Math.min(g1, gN, gS, gE, gW), gMax = Math.max(g1, gN, gS, gE, gW)
         const alpine = P.hillAmp > 120
+        // ---- Straßen und Parks in Städten ----
+        if (streetKind) {
+          if (alpine ? (g1 > 14 || gMax - gMin > 7) : gMax - gMin > 8.5) continue
+          addStreetCell(i, j, streetKind, sCell, dCell, mulberry32((hash(o.seed * 2.3 + i * 7.13 + j * 5.77 + 3.1) * 4294967296) | 0))
+          if (isCrossLine(i)) { let a = crossValid.get(i); if (!a) crossValid.set(i, a = []); a.push(j) }
+          if (isLengthLine(j)) { let a = lengthValid.get(j); if (!a) lengthValid.set(j, a = []); a.push(i) }
+          continue
+        }
+        if (e > 1) continue
+        if (isCityS && isParkCell(i, j)) {
+          if (alpine ? (g1 > 14 || gMax - gMin > 6) : gMax - gMin > 8) continue
+          addParkCell(sCell, dCell, mulberry32((hash(o.seed * 4.1 + i * 3.17 + j * 9.31) * 4294967296) | 0))
+          continue
+        }
+        const rr = mulberry32((hash(o.seed * 3.7 + i * 12.9898 + j * 78.233) * 4294967296) | 0)
+        const h0 = rr(), h1 = rr(), h2 = rr(), h3 = rr(), h4 = rr(), h5 = rr(), h6 = rr()
+        const edgeFall = 1 - 0.45 * Math.pow(e, 1.5)
+        const dens = Math.min(0.97, (o.density ?? 0.6) * edgeFall * (isCityS ? (0.62 + 0.5 * (P.settleDensity ?? 0.5)) * 1.52 : 0.8))
         if (g1 > (alpine ? 12 : 38) || gMax - gMin > (alpine ? 4.5 : 9)) continue
         // Kirche im Ortszentrum
         const isVillage = o.kind === 'village' || o.kind === 'hamlet'
@@ -640,13 +901,14 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
         if (h2 < 0.24 && o.kind !== 'city') yaw += Math.PI / 2
         const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(p.x, gMax + 0.05, p.z)
 
-        const cityKey = cityKeyOf(o)
+        const cityKey = cityKeyS
         const S = (cityKey && CITY_STYLES[cityKey]) || STYLES[styleProf] || STYLES.plaster
         // Jede Großstadt bekommt eine eigene Mischung aus Wohnblöcken, Türmen und Gewerbe
         const cityTone = cityKey === 'frankfurt' ? 'office' : cityKey === 'berlin' ? 'block' : cityKey === 'muenchen' ? 'wohn' : cityKey === 'hamburg' ? 'kontor' : cityKey === 'koeln' ? 'wohn' : cityKey === 'stuttgart' ? 'hang' : cityKey === 'karlsruhe' ? 'wohn' : 'wohn'
         const wall = S.walls[Math.floor(h3 * S.walls.length)]
         const roof = S.roofs[Math.floor(h4 * S.roofs.length)]
-        const isCity = o.kind === 'city'
+        const isCity = isCityS
+        const innerCity = e < 0.5
         const floorMax = Math.max(1, Math.round((cityKey === 'frankfurt' || cityKey === 'berlin' ? 6 : cityKey === 'muenchen' ? 5 : P.maxFloors || 3)))
         let towerChance = (P.towerChance || 0) * (isCity ? (1 - e) * 1.8 : 0)
         let blockChance = (P.blockChance || 0.05) * (isCity ? 1 + (1 - e) * 1.2 : 0.25)
@@ -657,13 +919,18 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
           else if (cityTone === 'wohn') { towerChance *= 0.25; blockChance *= 1.18; hallChance *= 0.55 }
           else if (cityTone === 'kontor') { towerChance *= 0.5; blockChance *= 1.35; hallChance *= 1.25 }
           else if (cityTone === 'hang') { towerChance *= 0.4; blockChance *= 1.2; hallChance *= 0.9 }
+          // Stadtteile: Altstadt München, Plattenbau-Ring Berlin, Bahnhofsviertel Frankfurt, Kontorhäuser Hamburg
+          if (cityKey === 'muenchen' && innerCity) { towerChance *= 0.25; hallChance *= 0.45; blockChance *= 0.85 }
+          else if (cityKey === 'berlin' && !innerCity) { towerChance *= 0.4; blockChance *= 1.45 }
+          else if (cityKey === 'frankfurt' && innerCity) { towerChance *= 0.5; blockChance *= 1.55; hallChance *= 0.55 }
+          else if (cityKey === 'hamburg' && innerCity) { hallChance *= 1.45; blockChance *= 1.15 }
         }
 
         if (towerChance > 0.02 && h5 < towerChance) {
           const w = 16 + h6 * 8, dp = 14 + h1 * 6, floors = 10 + Math.floor(h2 * 14)
           const h = floors * 3.3
           addFoundation(solid, M, m, w, dp, gMin, gMax + 0.05)
-          addTower(solid, M, m, rr, { w, dp, h, wall: ['#9aa4ac', '#b4bcc0', '#7e8a94', '#c2c8cc'][Math.floor(h3 * 4)], glass: GLASS[Math.floor(h4 * GLASS.length)] })
+          addTower(solid, M, m, rr, { w, dp, h, wall: ['#9aa4ac', '#b4bcc0', '#7e8a94', '#c2c8cc'][Math.floor(h3 * 4)], glass: GLASS[Math.floor(h4 * GLASS.length)], det: detailOf })
           continue
         }
         if (hallChance > 0.02 && h5 < hallChance) {
@@ -673,11 +940,12 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
           continue
         }
         if (blockChance > 0.02 && h5 < blockChance && (isCity || o.kind === 'village')) {
+          const platten = cityKey === 'berlin' && !innerCity // Plattenbau im Außenring: gleichmäßige Geschosshöhe, Fensterbänder
           const w = (isCity ? 15 : 12) + h6 * 9, dp = (isCity ? 11 : 9.5) + h1 * 5
-          const floors = isCity ? 3 + Math.floor(h2 * (floorMax - 1)) : 2 + Math.floor(h2 * 2)
+          const floors = isCity ? (platten ? 4 + Math.floor(h2 * 3) : 3 + Math.floor(h2 * (floorMax - 1))) : 2 + Math.floor(h2 * 2)
           const h = floors * 3.05 + 0.6
           addFoundation(solid, M, m, w, dp, gMin, gMax + 0.05)
-          addBlock(solid, M, m, rr, { w, dp, h, floors, wall: BLOCK_WALLS[Math.floor(h3 * BLOCK_WALLS.length)], roof: BLOCK_ROOFS[Math.floor(h4 * BLOCK_ROOFS.length)], band: h2 < 0.45 })
+          addBlock(solid, M, m, rr, { w, dp, h, floors, wall: BLOCK_WALLS[Math.floor(h3 * BLOCK_WALLS.length)], roof: BLOCK_ROOFS[Math.floor(h4 * BLOCK_ROOFS.length)], band: platten || h2 < 0.45, det: detailOf })
           continue
         }
         // Wohnhäuser und kleine Nutzbauten
@@ -696,16 +964,17 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
         } else if (kind === 'school') {
           const w = 24 + h6 * 10, dp = 10 + h1 * 3, h = 7.4 + h2 * 1.6
           addFoundation(solid, M, m, w, dp, gMin, gMax + 0.05)
-          addSchool(solid, M, m, rr, { w, dp, h, wall: S.walls[Math.floor(h3 * S.walls.length)], roof: BLOCK_ROOFS[Math.floor(h4 * BLOCK_ROOFS.length)], trims: S.trim })
+          addSchool(solid, M, m, rr, { w, dp, h, wall: S.walls[Math.floor(h3 * S.walls.length)], roof: BLOCK_ROOFS[Math.floor(h4 * BLOCK_ROOFS.length)], trims: S.trim, det: detailOf })
         } else {
           const w = kind === 'row' ? 9 + h6 * 3 : 8.8 + h6 * 4.6
           const dp = kind === 'row' ? 8.5 + h1 * 2.2 : 7.4 + h1 * 3.4
           const floors = kind === 'row' ? 2 + Math.floor(h2 * 2) : (isCity ? 1 + Math.floor(h2 * 2.2) : (h2 < 0.3 ? 2 : 1))
           const h = 2.9 * floors + 0.45
           addFoundation(solid, M, m, w, dp, gMin, gMax + 0.05)
-          addHouse(solid, M, m, rr, { w, dp, h, floors, wall, roof, style: styleProf, trim: S.trim })
+          addHouse(solid, M, m, rr, { w, dp, h, floors, wall, roof, style: styleProf, trim: S.trim, det: detailOf })
         }
       }
     }
+    if (isCityS) addLineTraffic(crossValid, lengthValid, o)
   }
 }

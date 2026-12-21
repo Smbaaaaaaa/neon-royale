@@ -469,6 +469,8 @@ export function createTrainWorld(canvas) {
 
     renderer.render(scene, camera)
     frames++; debug.frames = frames
+    debug.drawCalls = renderer.info.render.calls
+    debug.triangles = renderer.info.render.triangles
 
     // Adaptive Auflösung: bei anhaltend langsamen Frames sinkt die Pixeldichte, nicht die Geometrie.
     emaDt = emaDt * 0.93 + rawDt * 0.07
@@ -511,6 +513,7 @@ export function createTrainWorld(canvas) {
       totalM: streamer.align?.totalLen || 0, nChunks: streamer.align?.nChunks || 0,
       leadIn: streamer.align?.leadIn || 0, tunnel: debug.tunnel || 0, tunnelName: debug.tunnelName || '',
       poseY: debug.poseY || 0, posePitch: debug.posePitch || 0,
+      drawCalls: debug.drawCalls || 0, triangles: debug.triangles || 0, geometries: renderer.info.memory.geometries,
     }),
     resetOrbit: () => { orbit = { yaw: 0, elev: 0, zoom: 1 } },
   }

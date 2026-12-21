@@ -438,5 +438,88 @@ Sichtprüfung im Entwicklungsbrowser.
 - **Nicht geprüft:** ICE 3 und ICE Spezial wurden in dieser Runde nicht einzeln im Browser
   angesehen (gemeinsamer Baukasten, Build fehlerfrei). Performance auf echter GPU nicht
   gemessen; im Software-Renderer griff die adaptive Auflösung auf 0,5 wie zuvor.
-- **Offen:** keine animierten Straßenfahrzeuge, keine Passagiere, keine Zugsicherung/LOD-Stufen
+- **Offen (in Abschnitt 11 umgesetzt):** keine animierten Straßenfahrzeuge, keine Passagiere, keine Zugsicherung/LOD-Stufen
   für Gebäude; Brücken, Tunnel und Bahnhofsgebäude wurden nicht grundlegend umgebaut.
+
+## 11. Offene Punkte aus dem Nachtpass – Straßen, Verkehr, Reisende, Signale, LOD
+
+Alle damals offenen Punkte wurden in einem zweiten Durchgang gebaut. Der stilisierte
+Grafikstil blieb unverändert; geprüft wurde wieder mit `node scripts/check-world.mjs`,
+`npm run build` und Sichtprüfungen im Entwicklungsbrowser (Software-WebGL).
+
+### Straßen, Parks und Stadtviertel (`src/sim3d/world/streets.js`, `buildings.js`)
+- Neues, reines JS-Raster für Städte (21 × 19 m Zellen): Quer- und Längsstraßen auf jeder
+  dritten Zellreihe, dazwischen 2×2-Blöcke. Straßenzellen werden nicht mehr überbaut, sondern
+  als Fahrbahn, Bürgersteig, Bordstein, Grünstreifen, Mittellinien, Zebrastreifen, Laternen
+  und Straßenbäumen ausgelegt.
+- Jede vierte Blockecke ist in Großstädten ein kleiner Park mit Platz, Brunnen (Wasser-Shader),
+  Bänken, Blumenbeeten und Bäumen.
+- Städte kompensieren die Fläche der Straßen- und Parkzellen mit höherer Baudichte, damit sie
+  nicht dünner wirken als vorher. Wahrzeichen-Freihaltungen wurden vergrößert (Skyline
+  132 × 104 m, übrige 58 × 52 m), damit Straßen nicht in Sockel oder Fundamente laufen.
+- Stadtteile: München-Altstadt (mehr Wohnblöcke, weniger Türme/Hallen), Berliner Außenring
+  als Plattenbau mit durchgehenden Fensterbändern und 4–6 Geschossen, Frankfurter
+  Bahnhofsviertel (mehr Blöcke), Hamburger Kontorhäuser (mehr Hallen).
+
+### Fahrzeuge (`src/sim3d/world/traffic.js`)
+- Pkw, Transporter und Linienbusse als vertexgefärbte 3D-Modelle (Räder, Fensterbänder,
+  Scheinwerfer, Rücklichter), je Abschnitt und Art ein `InstancedMesh` mit Instanzfarbe.
+- Geparkte Fahrzeuge am Fahrbahnrand und fahrende Fahrzeuge auf Quer- und Längsstraßen
+  (Rechtsverkehr, Spur ±1,33 m, Parkbuchten ±3,4 m, Geschwindigkeit 6–10 m/s, Höhen aus
+  der Geländetabelle) sowie drei Fahrzeuge je Straßenüberführung (Fahrt über Deck und Rampen).
+  Fahrzeuge einer Überführung gehören nur noch zum Abschnitt ihrer Mitte.
+- Bewegung wird nur in nahen Abschnitten (Detailstufe 0) aktualisiert.
+
+### Reisende (`src/sim3d/people.js`, `station.js`)
+- Wartende einzeln und in Gruppen (Blick zum Gleis oder seitlich), teils mit Koffer und Rollen;
+  Sitzende auf den echten Bankpositionen; gehende Personen mit Hin- und Rückweg und leichtem
+  Wippen. Körper (Haut, Haare, Hose, Schuhe) und Oberteile sind getrennte Instanz-Meshes,
+  damit die Kleidung je Person gefärbt werden kann.
+- Neue Bahnhofsausstattung: Fahrkartenautomaten (Bildschirm, Bedienfeld, Leuchte),
+  Info-Vitrinen mit Reiseplakat, Pflanzkübel mit Strauch und Blüten, Fahrradständer am
+  Bahnsteigkopf (Metro- und große Bahnhöfe) sowie eine große Fassadenuhr am Hauptbahnhof
+  mit Bogenhalle.
+
+### Brücken, Überführungen, Oberleitung, Signale (`structures.js`, `geo.js`, `chunks.js`)
+- Brückenart richtet sich nach der Flussbreite: Bogenbrücke ab 44 m (Rippen, Hänger,
+  Windverband, Querriegel, steinerne Bogenanfänger), Fachwerkbrücke ab 26 m (Pfosten,
+  Diagonalen, Ober-/Untergurte, Querriegel), sonst Vollwandträger mit Aussteifungsrippen.
+  Dazu Geländerpfosten auf dem Deck und Laternen an beiden Brückenenden.
+- Der Main verläuft jetzt bei Frankfurt und wird auf Frankfurt–München über eine Bogenbrücke
+  gequert; `check-world.mjs` bestätigt die Strecken weiterhin ohne Fehler.
+- Oberleitungsmasten sind jetzt zweibeinige Fachwerkmasten mit Quer- und Diagonaldruck,
+  Ausleger und Spanngewichten an jedem dritten Mast.
+- Ks-Signale haben eine dynamische Stellung: grün vor dem Zug, rot bis 640 m dahinter,
+  gelb weiter zurück (eigene aktive Linse mit wechselndem Material).
+
+### Detailstufen (`chunks.js`, `WorldStreamer.js`)
+- Nahe Abschnitte (bis 2 Abschnitte Abstand) zeigen alle Kleinteile (Fensterdetails,
+  Regenrohre, Balkongeländer, Schildmasten, Schienenklammern, Baumstämme, Büsche, Reisende,
+  Fahrzeuge) und die vollen Baumkronen. Ferne Abschnitte blenden diese Details aus und
+  tauschen Laub-, Pappel- und Nadelkronengeometrien gegen stark vereinfachte Low-Poly-Kronen.
+- Fahrzeuge und gehende Personen werden nur in nahen Abschnitten bewegt; Signale werden in
+  allen geladenen Abschnitten aktualisiert, damit die Stellung beim Heranfahren stimmt.
+- `getDebug()` meldet jetzt zusätzlich `drawCalls`, `triangles` und `geometries`.
+
+### Geprüft (Entwicklungsbrowser, Software-WebGL, Qualitätsstufe 0,5)
+- `node scripts/check-world.mjs`: alle Prüfungen bestanden; `npm run build`: Einzeldatei 1048 kB.
+- Frankfurt–München mit ICE 4: Frankfurt Hbf (Bahnsteig mit Wartenden, Koffer, Sitzenden auf
+  Bänken, Automaten, Vitrinen, Pflanzkübel, Fachwerkmasten), Stadtansicht mit Straßen,
+  Zebrastreifen, Laternen, parkenden und fahrenden Fahrzeugen, Main-Bogenbrücke, Neckar-
+  Fachwerkbrücke, Amper-Vollwandbrücke, Überführung mit Fahrzeugen, München Hbf.
+- Berlin–Köln mit ICE 3: Berlin Hbf mit Bogenhalle und Fahrgästen, Stadtansicht mit Straßen,
+  Fahrzeugen und Blöcken im Außenring.
+- Frankfurt–München mit ICE Spezial: Fahrzeug am Bahnsteig in Außen- und Verfolgeransicht.
+- Messwerte in diesen Szenen: 17–21 geladene Abschnitte, 108–422 Draw Calls, rund 0,2–0,8 Mio.
+  Dreiecke, 274–706 Geometrien; in Frankfurt 904 Fahrzeug-Instanzen in 19 Abschnitten, davon
+  253 fahrend, 20 gehende Personen und 62 Reisenden-Meshes. Detailstufen geprüft: nahe
+  Abschnitte 6/6 Details sichtbar und volle Kronen, ferne 0/6 Details und Low-Poly-Kronen.
+  Signale wechselten an drei Zugpositionen die Stellung (grün → rot), `windTime`/`waterTime`
+  liefen in zwei Wasseraufnahmen weiter (98,0 → 102,75). Keine JS-Fehler in der Konsole.
+- **Teilweise / nicht geprüft:** Laufruhe und Bildrate auf echter GPU nicht gemessen
+  (Software-Renderer griff wie zuvor auf Qualitätsstufe 0,5 zurück); Wellen- und Windbewegung
+  nur im Standbildvergleich geprüft, nicht im Bewegtbild; gehende Personen haben keine
+  Beinanimation (nur Wippen); Passagiere gibt es nur auf Bahnsteigen, nicht auf Vorplätzen.
+- **Weiter offen (nicht Teil dieses Durchgangs):** weitere Korridore (M6), Umstiege/Umleitungen,
+  Open-Data-Anbindung, Detailstufen für einzelne Gebäudeteile (bisher nur Abschnittsstufe),
+  Fahrzeuge auf Landstraßen und innerörtliche Nebenstraßen.

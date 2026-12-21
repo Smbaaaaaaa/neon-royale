@@ -127,6 +127,94 @@ export function addBridgeChunk(solid, M, ctx) {
       addBox(7.6, 6.4, 1.5, 0, -3.2, zA, '#9b9990')
       addBox(8.8, 0.45, 2.2, 0, 0.32, zA, '#b0aea4')
     }
+    // ---------- Brückenart: Bogen, Fachwerk oder Vollwandträger ----------
+    // Breite Flüsse erhalten einen Bogen über dem Gleis, mittlere ein Fachwerk, kleine Flüsse
+    // bleiben beim Vollwandträger. Alle Stahlteile sind echte 3D-Bauteile.
+    const span = s1 - s0
+    const style = r.width >= 44 ? 'arch' : r.width >= 26 ? 'truss' : 'plate'
+    const steelCol = '#52646c'
+    const inChunkS = (s) => s > cs - 1 && s < ce + 1
+    const addRod = (aPt, bPt, rad, col) => { const g = rodGeo(aPt, bPt, rad, 5, col); if (g) solid.add(M.settlement, g) }
+    // Geländerpfosten auf dem Deck
+    for (let sP = Math.ceil((a + 1) / 6) * 6; sP < b - 1; sP += 6) {
+      const zP = -(sP - cs)
+      for (const d of [-3.55, 3.55]) addBox(0.09, 0.92, 0.09, d, 0.5, zP, '#5f6b71')
+    }
+    if (style === 'arch') {
+      const kN = 14, sA = s0 + 7, sB = s1 - 7
+      const archH = Math.min(6.8, Math.max(4.4, (span - 14) / 9.5))
+      const node = (k) => ({ s: sA + ((sB - sA) * k) / kN, y: 0.95 + archH * Math.sin((Math.PI * k) / kN) })
+      for (let k = 0; k < kN; k++) {
+        const A = node(k), B = node(k + 1)
+        const mid = (A.s + B.s) / 2
+        if (inChunkS(mid)) {
+          for (const d of [-4.15, 4.15]) addRod([d, A.y, -(A.s - cs)], [d, B.y, -(B.s - cs)], 0.16, steelCol)
+          // Windverband in der Bogenebene: diagonale Kopplung der beiden Bögen
+          addRod([-4.15, A.y, -(A.s - cs)], [4.15, B.y, -(B.s - cs)], 0.05, '#66777e')
+        }
+      }
+      for (let k = 0; k <= kN; k++) {
+        const N = node(k)
+        if (!inChunkS(N.s)) continue
+        const zN = -(N.s - cs)
+        if (k >= 2 && k <= kN - 2) {
+          for (const d of [-4.15, 4.15]) addRod([d, 0.92, zN], [d, N.y, zN], 0.045, '#5c6d75')
+        }
+        if (k > 0 && k < kN) {
+          addBox(0.3, 0.32, 0.42, -4.15, N.y, zN, steelCol)
+          addBox(0.3, 0.32, 0.42, 4.15, N.y, zN, steelCol)
+        }
+        if (k === 3 || k === kN - 3 || k === kN / 2) addRod([-4.15, N.y + 0.06, zN], [4.15, N.y + 0.6, zN], 0.075, steelCol)
+        // steinerne Bogenanfänger an den Ufern
+        if (k === 0 || k === kN) {
+          for (const d of [-4.15, 4.15]) {
+            addBox(0.85, 3.4, 1.3, d, 1.2, zN, '#9b9990')
+            addBox(1.1, 0.35, 1.55, d, 3.05, zN, '#b0aea4')
+          }
+        }
+      }
+    } else if (style === 'truss') {
+      const kN = 10, sA = s0 + 7, sB = s1 - 7
+      const node = (k) => ({ s: sA + ((sB - sA) * k) / kN })
+      for (let k = 0; k < kN; k++) {
+        const A = node(k), B = node(k + 1)
+        if (!inChunkS((A.s + B.s) / 2)) continue
+        const zA = -(A.s - cs), zB = -(B.s - cs)
+        for (const d of [-3.95, 3.95]) {
+          addRod([d, 3.7, zA], [d, 3.7, zB], 0.1, steelCol)
+          if (k % 2 === 0) addRod([d, 0.9, zA], [d, 3.7, zB], 0.065, '#63757d')
+          else addRod([d, 3.7, zA], [d, 0.9, zB], 0.065, '#63757d')
+        }
+        addRod([-3.95, 3.75, zA], [3.95, 3.75, zB], 0.045, '#66777e')
+      }
+      for (let k = 0; k <= kN; k++) {
+        const N = node(k)
+        if (!inChunkS(N.s)) continue
+        const zN = -(N.s - cs)
+        for (const d of [-3.95, 3.95]) {
+          addRod([d, 0.9, zN], [d, 3.7, zN], 0.075, steelCol)
+          addBox(0.34, 0.4, 0.45, d, 3.72, zN, steelCol)
+        }
+        if (k > 0 && k < kN) addRod([-3.95, 3.7, zN], [3.95, 3.7, zN], 0.055, steelCol)
+      }
+    } else {
+      // Vollwandträger: aussteifende Rippen auf den Außenseiten
+      for (let sR = Math.ceil((a + 2) / 7) * 7; sR < b - 2; sR += 7) {
+        const zR = -(sR - cs)
+        for (const d of [-3.75, 3.75]) addBox(0.07, 1.2, 0.17, d, -0.15, zR, '#5d6a70')
+      }
+    }
+    // Laternen an beiden Brückenenden
+    for (const sL of [s0 + 2.2, s1 - 2.2]) {
+      if (!inChunkS(sL)) continue
+      const zL = -(sL - cs)
+      for (const d of [-4.05, 4.05]) {
+        addRod([d, 0.35, zL], [d, 5.0, zL], 0.055, '#4c575d')
+        addRod([d, 4.95, zL], [d - Math.sign(d) * 1.1, 5.25, zL], 0.04, '#4c575d')
+        addBox(0.55, 0.14, 0.3, d - Math.sign(d) * 1.25, 5.2, zL, '#f4ebc8')
+        addBox(0.5, 0.3, 0.5, d, 0.35, zL, '#8f8d86')
+      }
+    }
   }
 }
 
@@ -190,6 +278,41 @@ export function addOverpassChunk(solid, M, ctx, P) {
       // Laterne an der Brücke
       addFr(0.14, 4.6, 0.14, { x: sx * 9.0, y: 10.1, z: roadW / 2 + 0.56, c: '#6d777c' })
       addFr(0.5, 0.1, 0.3, { x: sx * 9.0 - sx * 0.25, y: 12.35, z: roadW / 2 + 0.56, c: '#4a5459' })
+    }
+    // ---------- Fahrzeuge auf der Überführung (nur im Abschnitt, der die Mitte der Brücke enthält) ----------
+    if (ctx.traffic && ctx.traffic.car && sM >= chunk.start && sM < chunk.start + chunk.chunk) {
+      const F = ctx.traffic
+      const range = 46, stepY = 2, nY = Math.round(range / stepY) + 1
+      const rampBase = (ax) => {
+        if (ax <= 9.4) return 7.9
+        const st = [[9.2, 7.86], [14, 7.5], [22, 6.2], [34, 4.0], [48, 2.0]]
+        for (let k = 0; k < st.length - 1; k++) {
+          if (ax <= st[k + 1][0]) { const t = (ax - st[k][0]) / (st[k + 1][0] - st[k][0]); return st[k][1] + (st[k + 1][1] - st[k][1]) * t }
+        }
+        return 1.8
+      }
+      const makeTab = (sx) => {
+        const arr = new Float32Array(nY)
+        for (let k = 0; k < nY; k++) {
+          const ax = k * stepY
+          arr[k] = ax <= 9.4 ? 7.9 : Math.max(rampBase(ax), groundAt(sx * ax) + 0.14)
+        }
+        return arr
+      }
+      const ysPos = makeTab(1), ysNeg = makeTab(-1)
+      const rot = -p.h + skew, cosR = Math.cos(rot), sinR = Math.sin(rot)
+      const colors = ['#c9cdd1', '#b23a30', '#3d5f86', '#2e3944', '#ddd8cb', '#e0b23c']
+      for (let c = 0; c < 3; c++) {
+        const dir = c % 2 === 0 ? 1 : -1, isVan = c === 2
+        const item = {
+          mode: 'overpass', ox: p.x, oz: p.z, cos: cosR, sin: sinR, rot,
+          lane: dir > 0 ? 1.55 : -1.55, range, dir,
+          speed: 8.5 + hash(sM * 0.37 + c * 5.1) * 4.5, phase: hash(sM * 1.13 + c * 2.7),
+          ysPos, ysNeg, yStep: stepY, scale: isVan ? 0.94 : 0.92 + hash(sM + c) * 0.12,
+          color: isVan ? '#e6e3dc' : colors[Math.floor(hash(sM * 0.71 + c * 3.3) * colors.length) % colors.length],
+        }
+        ;(isVan ? F.van : F.car).push(item)
+      }
     }
   }
 }

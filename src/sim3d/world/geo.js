@@ -194,6 +194,7 @@ export const LINES = {
       { until: 'muenchen-hbf', region: 'alpenvorland', label: 'Münchner Umland' },
     ],
     rivers: [
+      { name: 'Main', near: 'frankfurt', offset: 560, width: 52, angle: -0.2 },
       { name: 'Neckar', near: 'esslingen', offset: -260, width: 26, angle: 0.24 },
       { name: 'Fils', near: 'goeppingen', offset: 340, width: 16, angle: -0.32 },
       { name: 'Donau', near: 'ulm', offset: 620, width: 54, angle: 0.26 },

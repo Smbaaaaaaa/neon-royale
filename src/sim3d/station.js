@@ -8,6 +8,7 @@ import {
   makePlatformSignTexture, makeHangingSignTexture, makeDepartureBoardTexture,
   makeClockTexture, makeStationTitleTexture,
 } from './textures.js'
+import { addStationPeople } from './people.js'
 
 export function createStationKit(route, M) {
   const mat = (opts) => new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.05, ...opts })
@@ -432,6 +433,80 @@ export function addStationChunk(group, chunk, zone, kit, M) {
       }
     }
   }
+
+  // ---------- Fahrkartenautomaten, Info-Vitrinen, Pflanzkübel, Fahrradständer, Fassadenuhr ----------
+  if (!halt) {
+    // Fahrkartenautomaten (Bildschirm und Bedienfeld zur Gleisseite)
+    const machineDs = metro ? [30, 118, Math.round(pl * 0.62)] : rank === 'hbf' ? [26, Math.round(pl * 0.55)] : [24]
+    for (const ds of machineDs) {
+      for (const side of (metro || rank === 'hbf') ? [1, -1] : [1]) {
+        const mds = side > 0 ? ds : ds + 22
+        if (mds > platEnd - 8 || !inChunk(mds, 3)) continue
+        const z = Z(mds), x = side * 8.05, y = P.y
+        S(M.concreteDark, boxGeo(1.02, 0.12, 0.62, { x, y: y + 0.06, z }))
+        S(M.ticketMachine, boxGeo(0.92, 1.92, 0.5, { x, y: y + 1.08, z }))
+        S(M.steelLight, boxGeo(0.98, 0.1, 0.56, { x, y: y + 2.08, z }))
+        const fy = side > 0 ? -Math.PI / 2 : Math.PI / 2
+        G(M.stationGlass, planeGeo(0.56, 0.42, { x: x - side * 0.26, y: y + 1.52, z, ry: fy }))
+        S(M.lampCool, boxGeo(0.03, 0.06, 0.5, { x: x - side * 0.28, y: y + 2.0, z }))
+        for (let b = 0; b < 3; b++) G(M.stationGlass, planeGeo(0.5, 0.075, { x: x - side * 0.27, y: y + 1.02 - b * 0.14, z, ry: fy }))
+        S(M.steelLight, boxGeo(0.06, 0.2, 0.34, { x: x - side * 0.3, y: y + 0.52, z }))
+      }
+    }
+    // Info-Vitrinen mit Reiseplakat (Rahmen, Motiv, Leuchte)
+    const posterDs = metro ? [52, 136, 222, 310] : [48, Math.round(pl * 0.72)]
+    for (const ds of posterDs) {
+      for (const side of [1, -1]) {
+        const pds = ds + (side < 0 ? 14 : 0)
+        if (pds > platEnd - 8 || !inChunk(pds, 3)) continue
+        const z = Z(pds), x = side * 8.3, y = P.y
+        for (const dz of [-0.72, 0.72]) S(M.shedSteel, boxGeo(0.1, 2.5, 0.1, { x, y: y + 1.25, z: z + dz }))
+        S(M.shedSteel, boxGeo(0.14, 2.2, 1.72, { x, y: y + 1.35, z }))
+        const px = x - side * 0.085
+        S(M.settlement, boxGeo(0.03, 1.8, 1.36, { x: px, y: y + 1.38, z, c: '#e8dfc8' }))
+        S(M.settlement, boxGeo(0.035, 0.62, 1.3, { x: px - side * 0.012, y: y + 1.92, z, c: '#3d6f9a' }))
+        S(M.settlement, boxGeo(0.04, 0.36, 1.3, { x: px - side * 0.022, y: y + 1.42, z, c: '#5f8a54' }))
+        S(M.settlement, boxGeo(0.045, 0.22, 0.64, { x: px - side * 0.032, y: y + 1.88, z: z - 0.28, c: '#f3e9c5' }))
+        S(M.lampCool, boxGeo(0.05, 0.06, 1.5, { x, y: y + 2.52, z }))
+      }
+    }
+    // Pflanzkübel mit Strauch und Blüten
+    const planterDs = metro ? [44, 128, 214] : [40, Math.round(pl * 0.65)]
+    for (const ds of planterDs) {
+      for (const side of [1, -1]) {
+        const pds = ds + (side < 0 ? 16 : 0)
+        if (pds > platEnd - 10 || !inChunk(pds, 2.5)) continue
+        const z = Z(pds), x = side * 7.95, y = P.y
+        S(M.concreteDark, boxGeo(0.85, 0.52, 1.9, { x, y: y + 0.26, z }))
+        S(M.settlement, boxGeo(0.72, 0.5, 1.76, { x, y: y + 0.72, z, c: '#4f7445' }))
+        S(M.settlement, boxGeo(0.62, 0.3, 0.8, { x, y: y + 1.02, z: z - 0.38, c: '#5d8750' }))
+        S(M.settlement, boxGeo(0.58, 0.26, 0.7, { x, y: y + 1.0, z: z + 0.42, c: '#c45a48' }))
+      }
+    }
+  }
+  // Große Fassadenuhr am Hauptbahnhof mit Bogenhalle
+  if (metro && inChunk(titleDs, 6)) {
+    const zc = Z(titleDs), yr = 12.24, xf = facadeX - 0.3
+    const disc = new THREE.CylinderGeometry(0.56, 0.56, 0.16, 24).rotateZ(Math.PI / 2).translate(xf, yr, zc)
+    S(M.stationRoof, disc)
+    G(kit.mats.clock, new THREE.CircleGeometry(0.48, 24).rotateY(-Math.PI / 2).translate(xf - 0.09, yr, zc))
+  }
+  // Fahrradständer am Bahnsteigkopf (Metro- und große Bahnhöfe, beide Seiten)
+  if (!halt && (metro || rank === 'hbf') && inChunk(-13, 5)) {
+    const yb = P.y
+    for (const side of [1, -1]) {
+      const x = side * 7.95, dx = -side * 0.5
+      for (let k = 0; k < 5; k++) {
+        const z = Z(-15.5 + k * 1.15)
+        S(M.benchMetal, rodGeo([x, yb, z], [x, yb + 0.82, z], 0.035, 5))
+        S(M.benchMetal, rodGeo([x, yb + 0.82, z], [x + dx, yb + 0.82, z], 0.035, 5))
+        S(M.benchMetal, rodGeo([x + dx, yb + 0.82, z], [x + dx, yb, z], 0.035, 5))
+      }
+    }
+  }
+
+  // ---------- Reisende auf den Bahnsteigen ----------
+  addStationPeople(group, chunk, zone, kit, M)
 
   solid.flush(group, { cast: true, receive: true, prefix: 'station' })
   glass.flush(group, { cast: false, receive: false, prefix: 'station-detail' })

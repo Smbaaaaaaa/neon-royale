@@ -11,6 +11,7 @@ import { addSettlementChunk } from './world/buildings.js'
 import { addBridgeChunk, addOverpassChunk, addTunnelChunk } from './world/structures.js'
 import { terrainY, landColor, forestAt } from './world/surface.js'
 import { waterInfluence, tunnelAt, tunnelHillAt, tunnelTerrainColumns, tunnelLidAllows, TUNNEL_RIM } from './world/plan.js'
+import { createTrafficMesh } from './world/traffic.js'
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0)
 // Geländebänder: außen beginnend am Rand der Kammfläche (5,2 m), fein am Gleis, grob in der Ferne
@@ -224,11 +225,24 @@ function addCatenary(group, chunk, M, withMast, plan) {
   const frame = new THREE.Matrix4().makeRotationY(-h).setPosition(p.x, 0, p.z)
   const mastParts = []
   const addM = (g) => { g.applyMatrix4(frame); mastParts.push(g) }
-  addM(boxGeo(0.62, 0.58, 0.62, { y: -0.22 }))
-  addM(boxGeo(0.24, 7.3, 0.26, { y: 3.15 }))
-  addM(boxGeo(0.08, 7.2, 0.36, { x: 0.12, y: 3.15 }))
-  addM(boxGeo(0.36, 7.2, 0.06, { y: 3.15 }))
+  // Zweibeiniger Gittermast mit Quer- und Diagonalstreben
+  addM(boxGeo(0.8, 0.66, 0.74, { y: -0.24 }))
+  addM(boxGeo(0.36, 0.16, 0.52, { y: 0.16 }))
+  for (const lx of [-0.2, 0.2]) addM(boxGeo(0.13, 7.3, 0.22, { x: lx, y: 3.15 }))
+  for (let k = 0; k < 5; k++) {
+    const y0 = 0.55 + k * 1.28, y1 = y0 + 1.28
+    addM(boxGeo(0.53, 0.075, 0.1, { y: y0 }))
+    addM(rodGeo([-0.2, y0, 0], [0.2, y1, 0], 0.032, 5))
+  }
   addM(boxGeo(0.95, 0.09, 0.16, { y: 6.92 }))
+  addM(boxGeo(0.34, 0.09, 0.2, { x: 0.28, y: 7.32 }))
+  // Spanngewicht an jedem dritten Mast (Fahrdraht-Nachspannung)
+  if (index % 3 === 0) {
+    addM(boxGeo(0.62, 0.08, 0.1, { x: 0.22, y: 5.7 }))
+    addM(rodGeo([0.44, 0.2, 0], [0.44, 5.7, 0], 0.02, 4))
+    for (let w = 0; w < 4; w++) addM(new THREE.CylinderGeometry(0.17, 0.17, 0.11, 10).translate(0.44, 1.36 + w * 0.13, 0))
+    addM(boxGeo(0.12, 0.16, 0.12, { x: 0.44, y: 1.2 }))
+  }
   const aStart = new THREE.Vector3(p.x, 6.62, p.z)
   const contact = arcPoint(kappa, u, lerp(-side * 0.18, side * 0.18, 0.45))
   const aEnd = new THREE.Vector3(contact.x, 5.98, contact.z)
@@ -541,29 +555,83 @@ function addTrackside(group, solid, chunk, ctx, P) {
     group.add(back)
   }
 
-  // Ks-Signal (vorerst statisch grün, Phase 5)
+  // Ks-Signal mit fahrspurabhängiger Stellung: grün voraus, rot nach der Vorbeifahrt,
+  // gelb für weiter zurückliegende Signale. Der Signalstern bleibt im Sammelmesh, nur die
+  // aktive Linse ist ein eigenes kleines Mesh mit wechselndem Material.
   if (index >= 8 && index % 7 === 4 && !inTunnel(chunk.start + CHUNK - 20, 3)) {
     const u = CHUNK - 20, d = 4.05
     const p = arcPoint(kappa, u, d), h = p.h
     const frame = new THREE.Matrix4().makeRotationY(-h).setPosition(p.x, 0, p.z)
-    const parts = []
+    const parts = [], lensParts = []
     const addPart = (g) => { g.applyMatrix4(frame); parts.push(g) }
-    addPart(boxGeo(0.3, 0.45, 0.3, { y: -0.25 }))
+    addPart(boxGeo(0.34, 0.5, 0.34, { y: -0.25 }))
+    addPart(boxGeo(0.56, 0.2, 0.56, { y: 0.06 }))
     addPart(rodGeo([0.18, 0, 0], [0.18, 5.1, 0], 0.07, 6))
     addPart(boxGeo(0.74, 1.72, 0.3, { x: 0.18, y: 5.05, z: 0.05 }))
     addPart(boxGeo(0.95, 0.1, 0.55, { x: 0.18, y: 5.95, z: 0.05 }))
+    addPart(boxGeo(0.84, 0.06, 0.42, { x: 0.18, y: 6.02, z: 0.2 }))
     addPart(boxGeo(0.5, 0.38, 0.06, { x: 0.18, y: 3.86, z: 0.21 }))
     solid.add(M.signPost, mergeAll(parts))
-    for (const [mat, y] of [[M.signalGreen, 5.58], [M.signalOff, 5.18], [M.signalOff, 4.82], [M.signalOff, 4.5]]) {
+    for (const y of [5.58, 5.18, 4.82, 4.5]) {
       const g = new THREE.CircleGeometry(0.105, 18).translate(0.18, y, 0.215)
       g.applyMatrix4(frame)
-      solid.add(mat, g)
+      lensParts.push(g)
     }
+    solid.add(M.signalOff, mergeAll(lensParts))
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.112, 18), M.signalGreen)
+    lens.matrixAutoUpdate = false
+    const at = (y) => frame.clone().multiply(new THREE.Matrix4().makeTranslation(0.18, y, 0.225))
+    const mats = { green: at(5.58), yellow: at(5.18), red: at(4.82) }
+    const signals = { mesh: lens, sAbs: chunk.start + u, mats, mats3: { green: M.signalGreen, yellow: M.signalYellow, red: M.signalRed }, _aspect: '' }
+    lens.matrix.copy(mats.green)
+    lens.name = 'signal-lens'
+    group.add(lens)
+    group.userData.signals = group.userData.signals || []
+    group.userData.signals.push(signals)
     const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.3), M.whitePlate)
     pm.position.set(0.18, 3.86, 0.25).applyMatrix4(frame); pm.rotation.y = -h
     group.add(pm)
   }
   void plan
+}
+
+// ---------- Detailstufen (LOD) ----------
+let _lowGeos = null
+/** Stark vereinfachte Kronen für mittlere Entfernung (deutlich weniger Dreiecke). */
+function getLowFoliage() {
+  if (_lowGeos) return _lowGeos
+  const blob = (x, y, z, sx, sy, sz) => { const g = new THREE.IcosahedronGeometry(1, 0); g.scale(sx, sy, sz); g.translate(x, y, z); return g }
+  const conA = new THREE.ConeGeometry(0.5, 0.56, 6).translate(0, 0.34, 0)
+  const conB = new THREE.ConeGeometry(0.33, 0.5, 6).translate(0, 0.74, 0)
+  _lowGeos = {
+    crowns: mergeAll([blob(0, 0.1, 0, 1.2, 1.0, 1.2), blob(0.5, 0.55, 0.2, 0.85, 0.75, 0.85)]),
+    poplars: mergeAll([blob(0, 1.0, 0, 0.72, 0.9, 0.72), blob(0, 2.65, 0, 0.5, 0.95, 0.5)]),
+    conifers: mergeAll([conA, conB]),
+  }
+  for (const g of Object.values(_lowGeos)) g.userData.shared = true
+  return _lowGeos
+}
+
+/** Detailstufe eines Abschnitts anwenden: 0 = nah (alles), 1 = fern (Low-Poly-Kronen, keine Kleinteile). */
+export function applyChunkLod(group, tier) {
+  const lod = group.userData.lod
+  if (!lod) return
+  const near = tier === 0
+  for (const m of lod.details) m.visible = near
+  for (const s of lod.swap) s.mesh.geometry = near ? s.full : s.low
+}
+
+/** Signalstellung aktualisieren: grün vor dem Zug, rot kurz dahinter, gelb weiter zurück. */
+export function updateChunkSignals(signals, worldS) {
+  for (const sg of signals) {
+    const ds = sg.sAbs - worldS
+    const aspect = ds >= -3 ? 'green' : ds > -640 ? 'red' : 'yellow'
+    if (sg._aspect === aspect) continue
+    sg._aspect = aspect
+    sg.mesh.material = sg.mats3[aspect]
+    sg.mesh.matrix.copy(sg.mats[aspect])
+    sg.mesh.matrixWorldNeedsUpdate = true
+  }
 }
 
 // ---------- Hauptfunktion: ein Weltabschnitt ----------
@@ -574,6 +642,10 @@ export function buildChunk(chunk, ctx) {
   group.name = `chunk-${index}`
   const P = plan.profileAt(chunk.start + CHUNK / 2)
   const data = plan.chunkData(index)
+  // Feindetails (Fensterrahmen, Geländer, Stadtbäume) und Straßenverkehr sammeln
+  const detailBag = createGeoBag()
+  const traffic = { car: [], van: [], bus: [] }
+  const cctx = { chunk, align: plan.align, plan, M, detailBag, traffic }
 
   addTerrain(group, chunk, ctx, P, seed)
   addTrack(group, chunk, M)
@@ -584,12 +656,35 @@ export function buildChunk(chunk, ctx) {
   addTrackside(group, solid, chunk, ctx, P)
   for (const zone of data.stations) addStationChunk(group, chunk, zone, ctx.kit, M)
   addBridgeChunk(solid, M, { chunk, align: plan.align, plan, M }, P)
-  addOverpassChunk(solid, M, { chunk, align: plan.align, plan, M }, P)
+  addOverpassChunk(solid, M, cctx, P)
   addTunnelChunk(solid, M, { chunk, align: plan.align, plan, M }, P)
-  addSettlementChunk(solid, M, { chunk, align: plan.align, plan, M }, P, seed)
+  addSettlementChunk(solid, M, cctx, P, seed)
   solid.flush(group, { cast: true, receive: true, prefix: 'solid' })
+  detailBag.flush(group, { cast: true, receive: true, prefix: 'settlement-detail' })
 
   addVegetation(group, chunk, ctx, P, seed)
   addTurbines(group, chunk, ctx, P)
+
+  // Straßenverkehr: ein InstancedMesh je Fahrzeugart und Abschnitt
+  const trafficHandles = []
+  for (const kind of ['car', 'van', 'bus']) {
+    const tr = createTrafficMesh(group, M, kind, traffic[kind])
+    if (tr) trafficHandles.push(tr)
+  }
+  if (trafficHandles.length) group.userData.traffic = trafficHandles
+
+  // LOD-Listen: Feindetails und Kleinteile nur im Nahbereich, Kronen fern als Low-Poly
+  const lod = { details: [], swap: [] }
+  const low = getLowFoliage()
+  for (const o of group.children) {
+    const n = o.name || ''
+    if (n.startsWith('settlement-detail:') || n === 'rail-clips' || n === 'tree-trunks' || n === 'bushes' || n.startsWith('people-') || n.startsWith('traffic-')) {
+      lod.details.push(o)
+    }
+    if (o.isInstancedMesh && n === 'tree-crowns') lod.swap.push({ mesh: o, full: o.geometry, low: low.crowns })
+    else if (o.isInstancedMesh && n === 'tree-poplars') lod.swap.push({ mesh: o, full: o.geometry, low: low.poplars })
+    else if (o.isInstancedMesh && n === 'tree-conifers') lod.swap.push({ mesh: o, full: o.geometry, low: low.conifers })
+  }
+  group.userData.lod = lod
   return group
 }

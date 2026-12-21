@@ -2,9 +2,11 @@ import * as THREE from 'three'
 import { CHUNK, VIEW_AHEAD, VIEW_BEHIND } from './config.js'
 import { clamp } from './geometry.js'
 import { getRoutePlan } from './world/plan.js'
-import { buildChunk } from './chunks.js'
+import { buildChunk, applyChunkLod, updateChunkSignals } from './chunks.js'
 import { createStationKit } from './station.js'
 import { buildStaticWater, buildAlpineBackdrop } from './world/structures.js'
+import { updateTraffic } from './world/traffic.js'
+import { updateWalkers } from './people.js'
 
 /**
  * Lädt Weltabschnitte entlang der echten Streckenachse nach und entlädt sie wieder.
@@ -86,9 +88,16 @@ export class WorldStreamer {
     }
     // Windräder drehen
     const step = Math.min(0.05, dt) * 0.9
-    if (step > 0) {
-      for (const ch of this.chunks.values()) {
-        for (const r of ch.rotors) r.rotor.rotation.x += r.speed * step
+    // Detailstufen, Signale, Fahrzeuge und Reisende aktualisieren
+    for (const ch of this.chunks.values()) {
+      const ud = ch.group.userData
+      if (step > 0) for (const r of ch.rotors) r.rotor.rotation.x += r.speed * step
+      const tier = Math.abs(ch.index - cur) <= 2 ? 0 : 1
+      if (ch.lodTier !== tier) { ch.lodTier = tier; applyChunkLod(ch.group, tier) }
+      if (ud.signals) updateChunkSignals(ud.signals, visualS)
+      if (tier === 0) {
+        if (ud.traffic) updateTraffic(ud.traffic, time)
+        if (ud.walkers) updateWalkers(ud.walkers, time)
       }
     }
   }
