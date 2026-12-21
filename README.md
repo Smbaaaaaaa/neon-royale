@@ -23,6 +23,10 @@ Prüfung der Weltbasis ohne Browser: `node scripts/check-world.mjs`.
 gebaut mit `npm run build` oder `npm run build:single`, erreichbar unter `/db-simulator-3d.html`.
 Die Datei enthält keine externen Skript- oder Stilressourcen; getestet ist der Aufruf über
 die Vorschau-URL, ein direkter `file://`-Doppelklick ist nicht automatisiert geprüft.
+**Weitergabe an andere:** [ERKLAERUNG.md](ERKLAERUNG.md) (auch als [ERKLAERUNG.html](ERKLAERUNG.html))
+erklärt ohne Vorkenntnisse, was gebaut ist und was fehlt; die Screenshots liegen in `Bilder/`.
+Das komplette Paket (Einzeldatei, Quellcode, Erklärung, Bilder) baut `bash scripts/make-package.sh`
+→ `DB-Simulator-3D-Paket.zip`.
 Stand, Grenzen und nächste Schritte: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
 Planung für das deutschlandweite Netz mit fünf Hauptkorridoren und zentraler
 Streckendatenbank: [docs/NETZPLANUNG.md](docs/NETZPLANUNG.md).

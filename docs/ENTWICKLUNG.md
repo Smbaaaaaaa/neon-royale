@@ -826,3 +826,32 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
   die obere Fensterreihe optisch mit den Erdgeschossbogen; im Bild liest sich das als
   hohes Bogenfenster mit Kämpfer, ist aber keine originalgetreue Zweiteilung. Bildrate auf
   echter GPU nicht gemessen.
+
+## 14. Paket für die Weitergabe
+
+Für die Weitergabe an andere baut `bash scripts/make-package.sh` das Archiv
+`DB-Simulator-3D-Paket.zip` im Projektordner. Der Ordner im Archiv heißt `DB-Simulator-3D/` und
+enthält:
+
+- `DB-Simulator-3D.html`: die Einzeldatei (Kopie von `public/db-simulator-3d.html`), direkt
+  im Browser spielbar.
+- `ERKLAERUNG.md` und `ERKLAERUNG.html`: eine Erklärung für Leser ohne Vorkenntnisse – was das
+  Spiel ist, wie man es startet, was gebaut ist, was fehlt, was nicht geprüft ist, wie der
+  Quellcode benutzt wird und eine Bilderübersicht. Die HTML-Fassung erzeugt
+  `scripts/md-to-html.mjs` aus dem Markdown (ohne Abhängigkeiten, druckbar).
+- `Bilder/`: 14 Screenshots als JPEG (1280 × 720). `01-start.jpg` und
+  `02-ice3-berlin-spandau.jpg` sind Aufnahmen aus der Einzeldatei selbst; die übrigen stammen
+  aus den Sichtprüfungen der Durchgänge 02 und 03 (`qa/`, nicht im Paket).
+- alle versionierten Projektdateien (Quellcode, `docs/`, `scripts/`, `public/`, `supabase/`,
+  Konfiguration und der ältere Royale-Teil).
+
+Nicht im Paket: `node_modules`, `dist`, `qa` und `.git`. Die Dateirechte im Archiv sind auf
+755 für Ordner und 644 für Dateien gesetzt.
+
+Geprüft beim Bau des Pakets: `unzip -t` (Archiv heil), entpacktes Paket: `node
+scripts/check-world.mjs` Exit-Code 0, `npm ci` und `npm run build` erfolgreich, neu gebaute
+Einzeldatei identisch mit der mitgelieferten; Einzeldatei im Vorschau-Browser als alleinige
+Datei geladen (alle anderen Anfragen gesperrt): Startbildschirm und Fahrt „ICE 3 · Berlin →
+Köln“ liefen ohne JS-Fehler. Ein Aufruf per `file://` (Doppelklick) ist im Prüfbrowser durch
+den Administrator gesperrt und daher nicht automatisiert geprüft; die Einzeldatei enthält
+keine externen Verweise (nur das Favicon als `data:`-URL).
