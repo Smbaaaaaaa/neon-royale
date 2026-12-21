@@ -427,7 +427,8 @@ function addVegetation(group, chunk, ctx, P, seed) {
     const accept = f > 0 ? 0.92 : onTunnelHill ? 0.74 : 0.12
     if (rng() > accept) continue
     if (inSettle(s, d)) continue
-    if (data.overpasses.some(o => Math.abs(s - o.sM) < 8 && ad < 60)) continue
+    // Freihaltung an Überführungen: samt Rampenböschung (bis ~19 m quer zur Straße, bis ~64 m seitlich)
+    if (data.overpasses.some(o => Math.abs(s - o.sM) < 19 && ad < 64)) continue
     addTree(u, d, (f > 0 ? 0.25 * (P.conifer > 0.5 ? 1 : 0) : 0) + (onTunnelHill ? 0.24 : 0), 0.85 + rng() * 0.45)
   }
   // Bewaldeter Tunnelkamm: eigener, dichterer Bewuchs auf dem Hügel über der Röhre
@@ -451,6 +452,9 @@ function addVegetation(group, chunk, ctx, P, seed) {
     const d = side * (5.8 + rng() * 6.0)
     // Im Bereich von Tunnel, Portal und Tunnelhügel keine Sträucher ins Bauwerk setzen
     if (tunnelAt(plan, start + u, 30)) continue
+    // Auch an Überführungen samt Widerlager und Rampenböschung frei halten
+    const sb = start + u
+    if (data.overpasses.some(o => Math.abs(sb - o.sM) < 19 && Math.abs(d) < 16)) continue
     const w = worldOf(chunk, u, d)
     const wi = waterInfluence(plan, start + u, d)
     if (wi && wi.w > 0.03) continue

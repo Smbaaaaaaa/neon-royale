@@ -109,11 +109,8 @@ export function createAudio() {
     update(s, playing) {
       if (!ctx || !running || !nodes || !s) return
       const t = ctx.currentTime
-      const max = Math.max(1, s.train?.maxSpeed || 250)
       const speedKmh = Math.max(0, s.speed || 0)
-      const special = !!s.train?.special
-      const ratio = Math.min(1, speedKmh / max)
-      const vNorm = special ? Math.pow(ratio, 0.6) : Math.min(1, speedKmh / 260) // auf 260 km/h bezogen
+      const vNorm = Math.min(1, speedKmh / 260) // auf 260 km/h bezogen (ICE Spezial bleibt darüber auf 1)
       const cab = s.camera === 'cab'
       const persp = cab ? 0.72 : 1 // im Führerstand gedämpfter, außen kräftiger
       const active = playing && s.stage === 'driving' ? 1 : 0
@@ -137,8 +134,9 @@ export function createAudio() {
       tgt(nodes.whG.gain, speedKmh > 2 ? whine : 0, 0.15)
       tgt(nodes.whOsc.frequency, 150 + vNorm * 760 + (power ? 60 : 0), 0.2)
       tgt(nodes.whOsc2.frequency, 450 + vNorm * 2280 + (power ? 180 : 0), 0.2)
-      // Bahnhofsatmosphäre: nur am Bahnsteig und bei langsamer Fahrt
-      const station = active && s.stationName && speedKmh < 40 ? 1 - Math.min(1, speedKmh / 40) : 0
+      // Bahnhofsatmosphäre: nur nahe einem Bahnhof (stationDist = Abstand in Metern) und bei langsamer Fahrt
+      const nearStation = typeof s.stationDist === 'number' && s.stationDist < 260
+      const station = active && nearStation && speedKmh < 40 ? 1 - Math.min(1, speedKmh / 40) : 0
       tgt(nodes.stG.gain, station * 0.2 * (s.doorsOpen ? 1.25 : 1), 0.35)
       tgt(nodes.stF.frequency, 460 + Math.sin(t * 1.7) * 70 + station * 90, 0.3)
       // Bremsenquietschen: nur bei aktiver Bremsung unter etwa 75 km/h, dezent

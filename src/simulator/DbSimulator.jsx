@@ -229,7 +229,7 @@ export default function DbSimulator() {
       if (k === 'm') { e.preventDefault(); toggleSound(); return }
       if (k === 'h') {
         e.preventDefault()
-        if (!viewRef.current.soundOn) { audioRef.current?.set(true); updateView({ soundOn: true }) }
+        if (!viewRef.current.soundOn) toggleSound()
         audioRef.current?.horn()
         return
       }
@@ -335,7 +335,7 @@ export default function DbSimulator() {
           worldMeters: 1150, bendN: curveTarget(1150, selRoute.seed), doorsOpen: true, lastInput: 'coast',
           simSeconds: 8 * 3600 + 12 * 60, camera: 'outside', stage: 'setup', picker: true, showcase: true,
           rideId: rideIdRef.current, reduceMotion, time: now / 1000,
-          stationName: getNextStop(selRoute, 0, s.mode).next.name,
+          stationName: getNextStop(selRoute, 0, s.mode).next.name, stationDist: 0,
         }
       } else {
         const sim = simRef.current
@@ -354,10 +354,13 @@ export default function DbSimulator() {
             else updateView({ hud: nextHud })
           }
           const info = sim.mode === 'free' && sim.speed >= 20000 ? null : getNextStop(sim.route, sim.routePos, sim.mode)
+          // Abstand zum nächsten Bahnhof (Meter) – für die Bahnhofsatmosphäre im Sound
+          let stationDist = 1e9
+          for (const st of sim.route?.stations || []) stationDist = Math.min(stationDist, Math.abs(st.km - sim.routePos) * 1000)
           drawState = {
             ...sim, camera: viewRef.current.camera, stage: viewRef.current.stage, picker: viewRef.current.picker,
             showcase: false, rideId: rideIdRef.current, reduceMotion, time: now / 1000,
-            stationName: info ? info.next.name : '',
+            stationName: info ? info.next.name : '', stationDist,
           }
         }
       }

@@ -574,13 +574,18 @@ hinzu, der sofort behoben wurde.
   tiefes Rollen (Tiefpass-Rauschen), Roll- und Laufgeräusch (Bandpass, wandert mit dem Tempo),
   Fahrtwind (Hochpass, steigt quadratisch mit der Geschwindigkeit), Traktionsstrom
   (Sägezahn + Dreieck, lastabhängig) mit leisem Inverter-Pfeifen, Bahnhofsatmosphäre
-  (nur nahe Bahnhof und unter 40 km/h, mit langsamer Frequenzwanderung), Bremsenquietschen
+  (nur im Umkreis von 260 m um einen Bahnhof und unter 40 km/h, mit langsamer
+  Frequenzwanderung), Bremsenquietschen
   (nur beim Bremsen unter etwa 75 km/h), Türsignal und Türklack beim Schließen bzw. Öffnen,
   Hinweis-Zweiklang bei Wechsel des nächsten Halts in Fahrt und ein Zweiklang-Signalhorn.
 - Alle Pegel werden mit `setTargetAtTime` geglättet; die Dynamikkompression verhindert
   Übersteuern. Die Perspektive geht ein: im Führerstand sind Rollen und Wind gedämpft.
 - `update(drawState, playing)` ersetzt das alte `(ratio, active)`; Taste `H` löst das Horn aus
   (und schaltet den Ton ein, falls nötig). Die Tastenliste im Startdialog nennt `H`.
+- Die Bahnhofsnähe kommt als eigenes Feld `stationDist` (Abstand zum nächsten Bahnhof in
+  Metern) aus `DbSimulator.jsx`; `stationName` allein ist der nächste Haltebahnhof und wäre
+  als Bedingung falsch. Das Tempo wird auf 260 km/h bezogen, der ICE Spezial bleibt darüber
+  auf dem Höchstwert.
 
 ### Überführungsböschungen (`world/structures.js`)
 - Die Rampen hatten senkrechte grüne „Vorhänge“ statt Böschungen. Jetzt fallen echte Schrägen
@@ -588,6 +593,11 @@ hinzu, der sofort behoben wurde.
   1 : 1,45) mit einem zweiten, flacheren Übergangsstreifen in hellerem Grün.
 - Auf der Böschungskante liegt eine Schutzplanke (Rundstab + Pfosten je Rammenteil), wo die
   Straße mehr als 1,4 m über dem Gelände verläuft.
+- An Überführungen werden Bäume jetzt im Bereich ±19 m längs und bis 64 m quer zur Straße
+  freigehalten, Sträucher im Bereich ±19 m und bis 16 m quer. Vorher wuchsen Bäume und
+  Sträucher in die verbreiterten Böschungen (Audit-Nachbesserung).
+- Das Front-Logo neigt sich nicht mehr fest mit 0,64 rad, sondern folgt der Steigung der
+  Nasenoberseite an seiner Position (aus der Höhenänderung über 16 cm berechnet).
 
 ### Behobener Fehler: Horizontfläche verdeckte Tiefland
 - Beim Testen auf Frankfurt–München (etwa km 2–3) lag die riesige grüne Horizontfläche
@@ -614,8 +624,12 @@ hinzu, der sofort behoben wurde.
   vollständig verbunden; Führerstand mit Alpenblick.
 - Tiefland bei km 2–3 nach der Korrektur: vollständige Szene sichtbar.
 - Sound: Ein- und Ausschalten sowie Taste `H` ohne Fehler im Browser ausgeführt.
+- Nach dem Audit nachgebessert und erneut gebaut (`check-world` Exit 0): Bahnhofsatmosphäre
+  über `stationDist`, Freihaltung an Überführungen, Logo-Neigung aus der Nasenform,
+  vereinfachte Tempo-Normierung im Sound.
 - **Nicht geprüft / offen:** Der Klang wurde nicht angehört (nur Laufzeitfehler und
-  Zustandswechsel geprüft); Bildrate auf echter GPU nicht gemessen. Die Verfolgerkamera
+  Zustandswechsel geprüft; der Auditor hat die Pegel mit einer Web-Audio-Attrappe geprüft);
+  Bildrate auf echter GPU nicht gemessen. Die Verfolgerkamera
   taucht an der Überführung (km 0,70) kurz in das Widerlager ein. Am IC 2 sind an der
   Nasenspitze kleine rote Streifenreste sichtbar. Ein begehbarer Innenraum, Tageszeiten
   und Wetter gehören nicht zu diesem Durchgang; M6, Umstiege und Open Data bleiben offen.

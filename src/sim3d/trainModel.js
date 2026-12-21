@@ -456,7 +456,9 @@ function buildEndCarPackage(spec, mats, liv, M, letteringMat) {
   // Front-Logo (DB) auf der Nase
   {
     const zl = nl * 0.31, P = paramsAt(zl), yl = topAt(P, 0) + 0.035
-    const tilt = 0.64
+    // Neigung der Nasenoberseite an der Logo-Position aus der Höhenänderung über 16 cm
+    const dz = 0.08, slope = (topAt(paramsAt(zl + dz), 0) - topAt(paramsAt(zl - dz), 0)) / (2 * dz)
+    const tilt = Math.PI / 2 - Math.atan(slope)
     const normal = new THREE.Vector3(0, Math.sin(tilt), -Math.cos(tilt))
     add(M.logoMat, basisPlaneGeo(0.5, 0.36, new THREE.Vector3(0, yl, zl), new THREE.Vector3(-1, 0, 0), normal))
   }
