@@ -5,7 +5,8 @@ import { getAlignment, platformLengthFor } from '../src/sim3d/world/alignment.js
 import { getRoutePlan, RANK_RADIUS, riverS, tunnelAt, tunnelHillAt, tunnelTerrainColumns, tunnelLidAllows, TUNNEL_RIM, TUNNEL_GAP, TUNNEL_PORTAL_DEPTH, WATER_RIVER_DROP, WATER_LAKE_DROP } from '../src/sim3d/world/plan.js'
 import { terrainY } from '../src/sim3d/world/surface.js'
 import { REGIONS } from '../src/sim3d/world/regions.js'
-import { STATION_STYLES, getStationStyle } from '../src/sim3d/world/stationStyles.js'
+import { STATION_STYLES, getStationStyle, placeTitle } from '../src/sim3d/world/stationStyles.js'
+import { readFileSync } from 'node:fs'
 
 let failures = 0
 const fail = (msg) => { failures++; console.error('  FEHLER: ' + msg) }
@@ -64,6 +65,36 @@ for (const [id, st] of Object.entries(STATIONS)) {
     ok(y0 >= 4.2 && y0 + ry >= 9.5 && y0 + ry <= 18, `${id}: Hallenhöhe unplausibel (${y0 + ry})`)
     ok(cx - rx <= -10.5 && cx + rx >= 10.5, `${id}: Halle deckt nicht beide Bahnsteige ab`)
   }
+  // Kleine Halle = kurzer Halt-Bahnsteig (160 m): das Gebäude muss davor enden.
+  if (H.type === 'small') ok(B.start + B.len <= 156, `${id}: Gebäude reicht über den Halt-Bahnsteig hinaus (${B.start + B.len})`)
+  // NamensTafel: frei von Risalit, Turm und Portikus und vollständig am Gebäude.
+  if (B.sign === 'facade' || B.sign === 'glass' || B.sign === 'roof') {
+    const maxW = B.sign === 'roof' ? Math.min(B.titleW ?? 22, B.len * 0.5) : Math.min(B.titleW ?? 21, B.len * 0.42)
+    const t = placeTitle(B, maxW)
+    const dc = t.at * B.len, textHalf = Math.max(1.5, t.tw * 0.4)
+    ok(dc - t.tw / 2 >= 0.6 && dc + t.tw / 2 <= B.len - 0.6, `${id}: Namenstafel ragt aus dem Gebäude (${dc.toFixed(1)} ± ${(t.tw / 2).toFixed(1)} von ${B.len})`)
+    const obs = [
+      ...ris.map(r => ({ at: r.at ?? 0.5, half: r.w / 2 })),
+      ...(B.tower ? (B.tower.twin ? [B.tower.at - B.tower.twin, B.tower.at + B.tower.twin] : [B.tower.at ?? 0.5]).map(at => ({ at, half: (B.tower.w ?? 5) / 2 })) : []),
+      ...(B.portico ? [{ at: B.portico.at ?? 0.5, half: (B.portico.w ?? 10) / 2 }] : []),
+    ]
+    for (const o of obs) ok(Math.abs(dc - o.at * B.len) > o.half + textHalf + 0.4, `${id}: Namenstafel liegt hinter Risalit, Turm oder Portikus`)
+  }
+}
+
+// 1c. Jedes Feld der Stiltabelle wird in station.js auch gelesen – keine stillen Felder.
+const stationSrc = readFileSync(new URL('../src/sim3d/station.js', import.meta.url), 'utf8')
+const styleKeys = new Set()
+const collectKeys = (o) => {
+  if (!o || typeof o !== 'object') return
+  for (const [k, v] of Object.entries(o)) {
+    styleKeys.add(k)
+    if (['risalit', 'tower', 'portico', 'annex'].includes(k)) (Array.isArray(v) ? v : [v]).forEach(collectKeys)
+  }
+}
+for (const s of Object.values(STATION_STYLES)) { collectKeys(s.b); collectKeys(s.h) }
+for (const k of [...styleKeys].sort()) {
+  ok(new RegExp('\\.' + k + '\\b').test(stationSrc), `Stilfeld "${k}" wird in station.js nicht gelesen`)
 }
 
 // 2. Strecken

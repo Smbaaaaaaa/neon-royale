@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { boxGeo, mergeAll, mulberry32, clamp } from './geometry.js'
 import { hashCode } from './world/noise.js'
+import { getStationStyle } from './world/stationStyles.js'
 
 const CLOTHES = [
   '#c94f42', '#3b6ea5', '#e0b84a', '#4d8a68', '#e6e1d5', '#7a4f8c', '#2f5d6e',
@@ -116,7 +117,8 @@ function buildPeopleSet(group, M, geoKey, items, name, dynamic) {
 export function addStationPeople(group, chunk, zone, M) {
   const st = zone.st, pl = zone.pl
   const rank = st.rank || 'bhf'
-  const halt = rank === 'halt', metro = rank === 'metro', isHbf = rank === 'hbf'
+  // Wie in station.js: „Halt“ hängt an der kleinen Halle, nicht am Rang (Mittenwald, Bad Hersfeld …)
+  const halt = getStationStyle(st).h.type === 'small', metro = rank === 'metro', isHbf = rank === 'hbf'
   const cs = chunk.start
   const off = st.sM - cs
   const Z = (ds) => -(ds + off)

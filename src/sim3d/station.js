@@ -14,7 +14,7 @@ import {
   makeClockTexture, makeStationTitleTexture,
 } from './textures.js'
 import { addStationPeople } from './people.js'
-import { getStationStyle } from './world/stationStyles.js'
+import { getStationStyle, placeTitle } from './world/stationStyles.js'
 
 const PI = Math.PI
 const P_Y = 0.55
@@ -111,7 +111,10 @@ function gableRoof(S, M, o) {
   if (eff < 0.05) return
   const ang = Math.atan2(rise, eff)
   const sl = Math.hypot(eff, rise) + over
-  const zs0 = hip > 0.01 ? zA + hip : zA - over, zs1 = hip > 0.01 ? zB - hip : zB + over
+  // Walm nur an echten Gebäudeenden kürzen (capA/capB); an Abschnittsgrenzen wie beim Satteldach
+  // überstehen lassen, sonst entsteht alle 64 m eine Dachlücke.
+  const zs0 = hip > 0.01 ? (o.capA ? zA + hip : zA - over) : zA - over
+  const zs1 = hip > 0.01 ? (o.capB ? zB - hip : zB + over) : zB + over
   if (zs1 - zs0 > 0.05) {
     const zc = (zs0 + zs1) / 2, zl = zs1 - zs0
     const my = yEave + rise / 2 - Math.sin(ang) * over / 2 + 0.06
@@ -126,7 +129,7 @@ function gableRoof(S, M, o) {
     if (o.capA) S(M.settlement, triGeo([xc - eff, yEave, zA], [xc + eff, yEave, zA], [xc, ridgeY, zA], capC))
     if (o.capB) S(M.settlement, triGeo([xc + eff, yEave, zB], [xc - eff, yEave, zB], [xc, ridgeY, zB], capC))
   }
-  S(M.settlement, boxGeo(0.32, 0.16, Math.max(0.2, hip > 0.01 ? zB - zA - 2 * hip : zB - zA + 2 * over), { x: xc, y: ridgeY + 0.14, z: (zA + zB) / 2, c: o.ridgeC || roofC }))
+  S(M.settlement, boxGeo(0.32, 0.16, Math.max(0.2, zs1 - zs0 + 0.2), { x: xc, y: ridgeY + 0.14, z: (zs0 + zs1) / 2, c: o.ridgeC || roofC }))
 }
 
 function pyramidRoof(S, M, cx, cz, half, rise, roofC, o = {}) {
@@ -405,7 +408,7 @@ function addBuilding(S, G, M, kit, st, style, P, Z, seg, owns, off) {
     }
     return
   }
-  const bx = B.x, depth = B.depth, by0 = -0.6, bh = B.h
+  const bx = B.x, depth = B.depth, bh = B.h
   const bStart = B.start, bEnd = B.start + B.len
   const wallC = B.wall, trimC = B.trim, roofC = B.roof, baseC = B.base || trimC
   const isGlassKind = B.kind === 'glass' || B.kind === 'cube' || B.style === 'curtain' || B.cols
@@ -523,8 +526,12 @@ function addBuilding(S, G, M, kit, st, style, P, Z, seg, owns, off) {
   const rsc = seg(bStart, bEnd, 0)
   if (rsc) {
     const zA = rsc.z - rsc.len / 2, zB = rsc.z + rsc.len / 2
-    const capA = bStart >= csA - 0.001
-    const capB = bEnd <= csB + 0.001
+    // zA ist das Ende bei größerem ds (Z(b)), zB der Anfang bei kleinerem ds (Z(a)).
+    // Deshalb gehört an zA die Bedingung „Gebäudeende liegt im Abschnitt“ und an zB „Gebäudebeginn
+    // liegt im Abschnitt“ – vorher waren beide vertauscht (Dachlücke + dunkle Walmdreiecke an
+    // jeder Abschnittsgrenze, sichtbar bei Walmdächern).
+    const capA = bEnd <= csB + 0.001
+    const capB = bStart >= csA - 0.001
     const xc = bx + depth / 2
     if (B.roofType === 'flat' && B.kind !== 'cube') {
       S(M.settlement, boxGeo(depth + 1.2, 0.42, rsc.len, { x: xc, y: bh + 0.2, z: rsc.z, c: roofC }))
@@ -555,15 +562,20 @@ function addBuilding(S, G, M, kit, st, style, P, Z, seg, owns, off) {
 
   // ----- Fenster -----
   const floors = B.floors ?? 1
-  if (B.win === 'ribbon' || B.style === 'postwar') {
+  if (B.win === 'ribbon') {
     // Bandfenster über die ganze Fassade, senkrechte Stützen je Achse
-    for (const s of [{ y: 2.25, h: 2.3 }, ...Array.from({ length: floors }, (_, i) => ({ y: bh - 1.6 - i * 3.0, h: 1.35 }))]) {
-      if (s.y + s.h / 2 > bh - 0.5) continue
-      const glassY0 = 0.85, glassY1 = bh - 0.72
-      G(M.buildingGlass, boxGeo(0.1, s.h, rsc ? rsc.len * 0.94 : 0, { x: bx - 0.09, y: s.y, z: rsc ? rsc.z : 0 }))
+    const bandRows = [{ y: 2.25, h: 2.3 }]
+    for (let i = 0; i < floors; i++) {
+      const band = { y: bh - 1.6 - i * 3.0, h: 1.35 }
+      // Keine Reihe direkt über der Erdgeschossfront (sonst liegen zwei Bänder aufeinander).
+      if (band.y - band.h / 2 < 3.75 || band.y + band.h / 2 > bh - 0.5) continue
+      bandRows.push(band)
+    }
+    for (const s of bandRows) {
+      const bw = rsc ? rsc.len * 0.94 : 0
+      G(M.buildingGlass, boxGeo(0.1, s.h, bw, { x: bx - 0.09, y: s.y, z: rsc ? rsc.z : 0 }))
       if (s.y < 3) for (let ds = bStart + 0.8; ds < bEnd - 0.4; ds += B.bay) { if (owns(ds)) S(M.settlement, boxGeo(0.14, s.h, 0.16, { x: bx - 0.12, y: s.y, z: Z(ds), c: trimC })) }
-      else { S(M.settlement, boxGeo(0.14, 0.12, rsc ? rsc.len * 0.94 : 0, { x: bx - 0.12, y: s.y + s.h / 2 + 0.06, z: rsc ? rsc.z : 0, c: trimC })) }
-      void glassY0; void glassY1
+      else { S(M.settlement, boxGeo(0.14, 0.12, bw, { x: bx - 0.12, y: s.y + s.h / 2 + 0.06, z: rsc ? rsc.z : 0, c: trimC })) }
     }
     for (let ds = bStart + B.bay; ds < bEnd - 0.6; ds += B.bay) {
       if (!owns(ds)) continue
@@ -617,7 +629,7 @@ function addBuilding(S, G, M, kit, st, style, P, Z, seg, owns, off) {
         const zp = Z(dsW + bay / 2)
         S(M.settlement, boxGeo(0.2, bh - 1.1, 0.6, { x: bx - 0.08, y: (bh + 0.75) / 2, z: zp, c: trimC }))
       }
-      if (B.style === 'lightArt') {
+      if (B.lightArt) {
         // Lichtkunstbahnhof Celle: senkrechte Leuchtbänder an der Fassade
         const col = k % 3 === 0 ? M.lampWarm : M.lampCool
         S(M.settlement, boxGeo(0.12, bh - 2.2, 0.5, { x: bx - 0.16, y: (bh + 0.8) / 2, z: Z(dsW + bay * 0.5), c: '#3d4348' }))
@@ -677,7 +689,7 @@ function addBuilding(S, G, M, kit, st, style, P, Z, seg, owns, off) {
         const ra = Math.max(aStart, csA), rb = Math.min(aEnd, csB)
         gableRoof(S, M, {
           xc: ax + aD / 2, halfW: aD / 2 + 0.4, yEave: aH, rise: 2.8, zA: Z(rb), zB: Z(ra), roofC: A.roof, capC: A.wall,
-          hip: 2.2, hipC: A.roof, capA: aStart >= csA - 0.001, capB: aEnd <= csB + 0.001,
+          hip: 2.2, hipC: A.roof, capA: aEnd <= csB + 0.001, capB: aStart >= csA - 0.001,
         })
         for (let ds = aStart + 3; ds < aEnd - 1.5; ds += 6.0) {
           if (!owns(ds)) continue
@@ -706,29 +718,9 @@ function addBuilding(S, G, M, kit, st, style, P, Z, seg, owns, off) {
     G(M.stationGlass, planeGeo(4.2, 2.7, { x: bx - 0.28, y: 1.9, z, ry: -PI / 2 }))
   }
 
-  // ----- Stationsname -----
-  // Der Name darf nicht hinter Risalit, Turm oder Portikus liegen; bevorzugt wird die Mitte,
-  // sonst die freie Seite. Bei sehr schmalen Fassaden wird die Tafel schmaler.
-  const titleObstacles = [
-    ...risList.map(r => ({ at: r.at ?? 0.5, half: (r.w ?? 8) / 2 })),
-    ...(B.tower ? (B.tower.twin ? [B.tower.at - B.tower.twin, B.tower.at + B.tower.twin] : [B.tower.at ?? 0.5])
-      .map(at => ({ at, half: (B.tower.w ?? 5) / 2 })) : []),
-    ...(B.portico ? [{ at: B.portico.at ?? 0.5, half: (B.portico.w ?? 10) / 2 }] : []),
-  ]
-  const titleFits = (frac, planeW) => {
-    const dc = frac * B.len, textHalf = Math.max(1.5, planeW * 0.4), planeHalf = planeW / 2
-    if (dc - planeHalf < 0.6 || dc + planeHalf > B.len - 0.6) return false
-    return titleObstacles.every(o => Math.abs(dc - o.at * B.len) > o.half + textHalf + 0.4)
-  }
-  const placeTitle = (maxW, explicit, preferCenter) => {
-    const widths = [maxW, Math.min(maxW, B.len * 0.24), Math.min(maxW, B.len * 0.18)]
-    const cands = explicit != null ? [explicit] : []
-    cands.push(0.5, ...(preferCenter ? [] : [0.25]), 0.25, 0.75, 0.2, 0.8, 0.16, 0.84, 0.3, 0.7, 0.12, 0.88)
-    for (const w of widths) for (const c of cands) if (titleFits(c, w)) return { at: c, tw: w }
-    return { at: explicit ?? (preferCenter ? 0.5 : 0.25), tw: maxW }
-  }
+  // ----- Stationsname ----- (Platz und Breite kommen aus stationStyles.placeTitle)
   if (B.sign === 'facade' || B.sign === 'glass') {
-    const { at, tw } = placeTitle(Math.min(B.titleW ?? 21, B.len * 0.42), B.titleAt, false)
+    const { at, tw } = placeTitle(B, Math.min(B.titleW ?? 21, B.len * 0.42))
     const th = Math.min(1.25, tw * 0.055 + 0.2)
     const dsT = bStart + B.len * at
     if (owns(dsT)) {
@@ -738,15 +730,17 @@ function addBuilding(S, G, M, kit, st, style, P, Z, seg, owns, off) {
       G(sm.title, planeGeo(tw, th, { x: tx, y: ty, z: Z(dsT), ry: -PI / 2 }))
     }
   } else if (B.sign === 'roof') {
-    const { at, tw } = placeTitle(Math.min(B.titleW ?? 22, B.len * 0.5), B.titleAt, true)
+    const { at, tw } = placeTitle(B, Math.min(B.titleW ?? 22, B.len * 0.5))
     const th = tw * 0.085 + 0.25
     const dsT = bStart + B.len * at
     if (owns(dsT)) {
       const z = Z(dsT), x = bx + 0.9, y = bh + 0.5 + th / 2 + 0.5
       S(M.settlement, boxGeo(0.34, th + 0.5, tw + 1.0, { x, y, z, c: '#2f3b44' }))
       for (const dz of [-tw * 0.34, 0, tw * 0.34]) S(M.settlement, boxGeo(0.2, 1.3, 0.2, { x, y: bh + 0.85, z: z + dz, c: B.trim }))
-      G(sm.title, planeGeo(tw, th, { x: x - 0.19 - 0.014, y, z, ry: -PI / 2 }))
-      G(sm.title, planeGeo(tw, th, { x: x - 0.19 + 0.014, y, z, ry: PI / 2 }))
+      // Beide Textflächen liegen vor der Vorder- bzw. Hinterkante der 0,34 m dicken Tafel
+      // (vorher lag die zweite Ebene 6 mm in der Tafel und schlug durch).
+      G(sm.title, planeGeo(tw, th, { x: x - 0.17 - 0.014, y, z, ry: -PI / 2 }))
+      G(sm.title, planeGeo(tw, th, { x: x + 0.17 + 0.014, y, z, ry: PI / 2 }))
     }
   }
 
@@ -773,9 +767,12 @@ export function addStationChunk(group, chunk, zone, kit, M) {
   const st = zone.st, pl = zone.pl
   const rank = st.rank || 'bhf'
   const metro = rank === 'metro'
-  const halt = rank === 'halt'
   const style = getStationStyle(st)
   const HS = style.h
+  // „Halt“ richtet sich nach der Halle (kleiner Unterstand), nicht nach dem Rang in den
+  // Streckendaten: große Bahnhöfe mit Rang „halt“ (z. B. Bad Hersfeld) bekommen so den vollen
+  // Bahnsteig, Mittenwald (Rang „bhf“, kleiner Stil) kein langes Standarddach.
+  const halt = HS.type === 'small'
   const cs = chunk.start
   const off = st.sM - cs
   const Z = (ds) => -(ds + off)

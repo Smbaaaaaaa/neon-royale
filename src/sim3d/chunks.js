@@ -7,6 +7,7 @@ import {
   mulberry32, hash, clamp, lerp, sweepProfile, mergeAll,
 } from './geometry.js'
 import { addStationChunk } from './station.js'
+import { getStationStyle } from './world/stationStyles.js'
 import { addSettlementChunk } from './world/buildings.js'
 import { addBridgeChunk, addOverpassChunk, addTunnelChunk } from './world/structures.js'
 import { terrainY, landColor, forestAt } from './world/surface.js'
@@ -656,7 +657,8 @@ export function buildChunk(chunk, ctx) {
 
   addTerrain(group, chunk, ctx, P, seed)
   addTrack(group, chunk, M)
-  const hasCanopy = data.stations.some(z => z.st.rank !== 'halt')
+  // Oberleitungsmasten nur weglassen, wo eine Halle oder ein Dach den Bahnsteig überspannt (Hallentyp im Stil).
+  const hasCanopy = data.stations.some(z => getStationStyle(z.st).h.type !== 'small')
   addCatenary(group, chunk, M, !hasCanopy, plan)
 
   const solid = createGeoBag()

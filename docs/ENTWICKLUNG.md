@@ -701,7 +701,7 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
 | Nürnberg Hbf | 1900–06, Neobarock, Kuppelrisalit | `hist`, Muschelkalk, Kuppel über dem Risalit, Bogenhalle |
 | Allersberg | 2006, Haltepunkt ohne Empfangsgebäude | `none`, nur Technikhäuschen, kleiner Unterstand |
 | Kinding | 2006, Haltepunkt im Altmühltal | `none`, nur Technikhäuschen, kleiner Unterstand |
-| Ingolstadt Hbf | 1957, zweigeschossiger Nachkriegskasten | `postwar`, zwei Geschosse, Dachschrift |
+| Ingolstadt Hbf | 1957, zweigeschossiger Nachkriegskasten | `postwar`, zwei Geschosse mit Rechteckfenstern, Dachschrift |
 | Pfaffenhofen | 1867, bayerischer Standardbau | `classic`, Backsteinband, Bögen |
 | Dachau | 1867, Satteldachbau | `classic`, Satteldach, Giebel |
 | München-Pasing | 1873, bayerische Neorenaissance | `hist`, Quaderbau, Bögen, Uhr |
@@ -709,7 +709,7 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
 | Holzkirchen | 1860, Satteldach, Rundbogenfenster | `classic`, Satteldach, Uhr |
 | Lenggries | um 1924, alpenländisch mit Giebel und Holz | `alpine`, großes Satteldach, Holzbalkon, Fachwerk |
 | Garmisch-Partenkirchen | DB-Gebäude + Zugspitz-Bahnhof aus Glas und Holz | `alpine` mit Holzbalkon, daneben dunkler Holz-Glas-Anbau |
-| Mittenwald | 1912, alpenländisch mit Giebel und Freskenband | `alpine`, Satteldach, Freskenband, Holzbalkon |
+| Mittenwald | 1912, alpenländisch mit Giebel und Freskenband | `alpine`, Satteldach, Freskenband, Holzbalkon, kleiner Unterstand |
 | Berlin Hbf | 2006, gläserner Kubus, Tonnendach | `cube`, hoher Glaskubus, Tonnengewölbe mit weißen Rippen, Titel auf Glas |
 | Berlin-Spandau | 1998, blaue Glas-Tonnengewölbe, Backsteinpfeiler | `glass` mit Backsteinsockel, Tonnengewölbe |
 | Stendal | 1869–71, roter Backstein, zwei hohe Giebel | `brick`, zwei Uhr-/Schmuckgiebel |
@@ -726,7 +726,7 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
 | Essen Hbf | 1952–65, Nachkriegsmoderne mit Hochhaus | `postwar` mit 34 m hohem Blockturm |
 | Duisburg Hbf | 1931–34, grauer Funktionalismus; neue Wellenschale (ab 2022) | `postwar`, Wellendach mit Stützen |
 | Düsseldorf Hbf | 1932–36, rotbrauner Backstein, rechteckiger Uhrturm | `brick` mit Bänderung, Flachdach-Uhrturm, Bogenhalle |
-| Köln Hbf | 1957, gläserne Halle, rote Klinkerwände, dreischiffige Tonnenhalle | `glass`, Klinkersockel, große Bogenhalle |
+| Köln Hbf | 1957, gläserne Halle, rote Klinkerwände, dreischiffige Tonnenhalle | `glass`, rotbraune Wände, Glasraster, große Bogenhalle |
 | Frankfurt Hbf | 1883–88, gelber Sandstein, Mittelgiebel mit Atlas, Tonnenhallen | `hist`, fünfachsiger Risalit mit Uhr und Atlas, Bogenhalle |
 | Frankfurt Flughafen Fernbf | 1999, gläserne Halle, daneben Flughafen-Tower | `glass`, Tonnengewölbe, Titel auf Glas, ATC-Turm |
 | Groß-Gerau | 1956/57, Stahlskelett, hohe Glas-Schalterhalle | `postwar`, Glasvorhang, Dachschrift |
@@ -770,17 +770,59 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
   - Stationsnamen: Die Standardplatzierung wich Risalit, Turm oder Portikus nicht aus und
     lag hinter Pilastern. Der Name wird jetzt frei von diesen Bauteilen platziert (Mitte,
     sonst freie Seite, bei schmalen Fassaden kleinere Tafel) und 26 cm vor der Wand
-    geführt. Geprüft: `qa/fix-lueneburg.png` (vorher `qa/audit-lueneburg-titel.png`, Name
+    geführt; die Platzlogik steht als reine Funktion `placeTitle` in `stationStyles.js`.
+    Geprüft: `qa/fix-lueneburg.png` (vorher `qa/audit-lueneburg-titel.png`, Name
     abgeschnitten), `qa/fix-badhersfeld.png` (vorher `qa/audit-bad-hersfeld.png`, Name
     hinter dem Risalit), `qa/fix-hamburg.png`, `qa/fix-fulda.png`.
-- **Nicht geprüft / offen:** Die übrigen 27 Bahnhöfe (u. a. Hildesheim, Northeim,
-  Melsungen, Bad Hersfeld, Schlüchtern, Gemünden, Fürth, Allersberg, Kinding, Pfaffenhofen,
-  Dachau, Oebisfelde, Gifhorn, Lehrte, Minden, Herford, Gütersloh, Groß-Gerau, Biblis,
-  Esslingen, Göppingen, Geislingen, Günzburg, Mering, Olching, Köln, Mittenwald,
-  München-Pasing) wurden nicht als Gebäude fotografiert; sie laufen durch Stiltabelle, `check-world` und den Smoketest, der
-  einzeln fotografiert; sie laufen durch Stiltabelle, `check-world` und den Smoketest, der
-  Nachweis ist dort also technisch, nicht optisch. Köln Hbf, München Hbf und Mittenwald
-  liegen am Streckenende; der Zug hält dort am Bahnsteiganfang, das Gebäude steht weiter
-  vorn und war in der Seitenansicht nicht im Bild. Ein direkter Foto-Vergleich fand nicht
-  statt; die Vorbilddaten stammen aus der Recherche. Dach- und Hallenformen sind bewusst
-  vereinfacht (Comic-Stil), keine originalgetreuen Nachbauten.
+- Nach dem Audit behoben und erneut geprüft:
+  - Celle: Die Leuchtbänder der Fassade wurden nie gebaut (`lightArt` gesetzt, aber
+    `B.style === 'lightArt'` abgefragt). Jetzt hängen sie an `B.lightArt`; im Bild
+    sichtbar (`qa/fix2-celle.png`).
+  - Mittenwald: Als Bahnhof mit Rang `bhf`, aber kleinem Stil bekam es zusätzlich ein
+    276 m langes Standarddach über dem rechten Bahnsteig. „Halt“ richtet sich jetzt nach
+    der Halle (`h.type === 'small'`) statt nach dem Rang – in `station.js`, `people.js`
+    und `chunks.js` (Oberleitungsmasten). Mittenwald hat jetzt kurzen Bahnsteig und
+    kleinen Unterstand (`qa/fix2-mittenwald.png`); große Bahnhöfe mit Rang `halt`
+    (z. B. Bad Hersfeld, Lehrte, Geislingen) haben den vollen Bahnsteig mit Bänken,
+    Automaten und Hängeschildern.
+  - Dachschilder: Die zweite Textebene lag 6 mm innerhalb der 0,34 m dicken Tafel und
+    schlug durch (Hildesheim, Kassel wirkten verwaschen). Beide Ebenen liegen jetzt vor
+    der Vorder- bzw. Hinterkante; geprüft in `qa/fix2-hildesheim.png`
+    („HILDESHEIM HBF“ klar) und `qa/scan-guetersloh-annex.png` („GÜTERSLOH HBF“ klar).
+  - Ingolstadt: `win: 'rect'` wurde durch `style: 'postwar'` überstimmt (Bänder, davon
+    eines auf dem Sims). Jetzt zwei saubere Fensterreihen (`qa/fix2-ingolstadt.png`);
+    Bandfenster gibt es nur noch bei `win: 'ribbon'`, und keine Bandreihe liegt auf der
+    Erdgeschossfront.
+  - Walmdächer: Die Bedingungen für die Walmdreiecke an den Dachenden waren vertauscht.
+    Dadurch hatte jedes Walmdach an jeder Abschnittsgrenze (alle 64 m) eine Lücke mit
+    dunklen Dreiecken (sichtbar in `qa/scan-lehrte.png` vor der Korrektur, ebenso
+    Herford und Hamm). Jetzt gibt es Walmkappe und Kürzung nur an echten Gebäudeenden,
+    an Abschnittsgrenzen überlappen die Dachflächen; geprüft: Lehrte, Minden,
+    Gütersloh-Anbau (`qa/scan-lehrte.png`, `qa/scan-minden.png`,
+    `qa/scan-guetersloh-annex.png`).
+- `check-world.mjs` prüft zusätzlich: kleine Halle nur mit Gebäude vor ds 156, Namenstafel
+  frei von Risalit/Turm/Portikus und innerhalb des Gebäudes, und dass jedes Feld der
+  Stiltabelle in `station.js` auch gelesen wird (67 Felder; `lightArt` wäre damit
+  aufgefallen).
+- Entwicklungsbrowser (Software-WebGL, 1280×720), Seitenansicht vom linken Bahnsteig,
+  keine JS-Fehler: Hamburg Hbf, Hamburg-Harburg, Lüneburg, Uelzen, Celle, Hannover Hbf,
+  Göttingen, Northeim, Kassel-Wilhelmshöhe, Melsungen, Bad Hersfeld, Fulda, Schlüchtern,
+  Gemünden, Würzburg, Neustadt (Aisch), Fürth, Nürnberg, Allersberg, Kinding, Ingolstadt,
+  Pfaffenhofen, Dachau, München-Pasing, Holzkirchen, Lenggries, Garmisch-Partenkirchen,
+  Mittenwald, Berlin Hbf, Berlin-Spandau, Stendal, Oebisfelde, Wolfsburg, Gifhorn, Lehrte,
+  Minden, Herford, Bielefeld, Gütersloh, Hamm, Dortmund, Essen, Duisburg, Düsseldorf,
+  Frankfurt Hbf, Frankfurt Flughafen, Groß-Gerau, Biblis, Mannheim, Vaihingen, Stuttgart,
+  Esslingen, Göppingen, Geislingen, Ulm, Günzburg, Augsburg, Mering, Olching – 60 der 62
+  Empfangsgebäude im Bild angesehen (Bilder `qa/m3-*.png`, `qa/scan-*.png`, `qa/fix*.png`).
+  Draw Calls 116–171 in der jeweiligen Szene.
+- Vorher-Nachher: Hamburg Hbf vorher (`qa/m2-base-ice4-out.png` u. a., dunkler Kasten mit
+  Standardhalle) gegen jetzt (`qa/fix-hamburg.png` Fassade durch die Glasbogenhalle).
+- **Nicht geprüft / offen:** Köln Hbf und München Hbf wurden nur mit Bahnsteig und Halle
+  angesehen, nicht mit Empfangsgebäude: Beide liegen am Streckenende, der Zug hält dort am
+  Bahnsteiganfang und das Gebäude steht weiter vorn. Ein direkter Foto-Vergleich fand
+  nicht statt; die Vorbilddaten stammen aus der Recherche. Dach- und Hallenformen sind
+  bewusst vereinfacht (Comic-Stil), keine originalgetreuen Nachbauten. Bei klassizistischen
+  Bauten mit zwei Geschossen und niedriger Traufhöhe (z. B. Minden, Pfaffenhofen) überlappt
+  die obere Fensterreihe optisch mit den Erdgeschossbogen; im Bild liest sich das als
+  hohes Bogenfenster mit Kämpfer, ist aber keine originalgetreue Zweiteilung. Bildrate auf
+  echter GPU nicht gemessen.

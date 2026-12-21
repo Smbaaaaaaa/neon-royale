@@ -223,7 +223,7 @@ export const STATION_STYLES = {
   },
   'ingolstadt': {
     // 1957: zweigeschossiger Nachkriegskasten, Flachdach, 2013 saniert
-    b: B(B_POSTWAR, { start: 30, len: 84, h: 8.6, wall: '#dcd8ce', trim: '#f0efea', roof: '#555b5f', floors: 2, bay: 6.0, win: 'rect', style: 'postwar' }),
+    b: B(B_POSTWAR, { start: 30, len: 84, h: 9.6, wall: '#dcd8ce', trim: '#f0efea', roof: '#555b5f', floors: 2, bay: 6.0, win: 'rect', style: 'plain' }),
     h: H(H_FLAT, { yTop: 4.5, colStep: 24 }),
   },
   'pfaffenhofen': {
@@ -552,4 +552,33 @@ export function getStationStyle(st) {
   const s = STATION_STYLES[st.id]
   if (s) return s
   return FALLBACK[st.rank] || FALLBACK.bhf
+}
+
+/**
+ * Platz und Breite der NamensTafel am Empfangsgebäude.
+ * Der Name darf nicht hinter Risalit, Turm oder Portikus liegen; bevorzugt wird die Mitte,
+ * sonst die freie Seite. Bei sehr schmalen Fassaden wird die Tafel schmaler.
+ * Rückgabe: { at: Anteil 0..1 der Gebäudelänge, tw: Tafelbreite in Metern }.
+ */
+export function placeTitle(B, maxW) {
+  const len = B.len
+  const ris = B.risalit ? (Array.isArray(B.risalit) ? B.risalit : [B.risalit]) : []
+  const obstacles = [
+    ...ris.map(r => ({ at: r.at ?? 0.5, half: (r.w ?? 8) / 2 })),
+    ...(B.tower ? (B.tower.twin ? [B.tower.at - B.tower.twin, B.tower.at + B.tower.twin] : [B.tower.at ?? 0.5])
+      .map(at => ({ at, half: (B.tower.w ?? 5) / 2 })) : []),
+    ...(B.portico ? [{ at: B.portico.at ?? 0.5, half: (B.portico.w ?? 10) / 2 }] : []),
+  ]
+  const fits = (frac, planeW) => {
+    const dc = frac * len, textHalf = Math.max(1.5, planeW * 0.4), planeHalf = planeW / 2
+    if (dc - planeHalf < 0.6 || dc + planeHalf > len - 0.6) return false
+    return obstacles.every(o => Math.abs(dc - o.at * len) > o.half + textHalf + 0.4)
+  }
+  const explicit = B.titleAt
+  const cands = explicit != null ? [explicit] : []
+  cands.push(0.5, 0.25, 0.75, 0.2, 0.8, 0.16, 0.84, 0.3, 0.7, 0.12, 0.88)
+  for (const w of [maxW, Math.min(maxW, len * 0.24), Math.min(maxW, len * 0.18)]) {
+    for (const c of cands) if (fits(c, w)) return { at: c, tw: w }
+  }
+  return { at: explicit ?? 0.25, tw: maxW }
 }
