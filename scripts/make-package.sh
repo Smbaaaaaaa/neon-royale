@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Baut das Weitergabe-Paket DB-Simulator-3D-Paket.zip im Projektordner.
-# Inhalt: alle versionierten Projektdateien, die Einzeldatei oben im Paket,
-# die Erklärung (Markdown und HTML) und die Screenshots unter Bilder/.
+# Inhalt: alle Projektdateien (versioniert oder neu und nicht in .gitignore), die Einzeldatei
+# oben im Paket, die Erklärung (Markdown und HTML) und die Screenshots unter Bilder/.
 # Aufruf: bash scripts/make-package.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,26 +19,30 @@ node scripts/md-to-html.mjs ERKLAERUNG.md ERKLAERUNG.html
 rm -rf qa/package
 mkdir -p "$STAGE"
 
-# 1. Alle versionierten Dateien übernehmen (ohne das Paket selbst und die erzeugte HTML-Erklärung).
-git ls-files -z | while IFS= read -r -d '' f; do
-  if [ "$f" = "$ZIP" ] || [ "$f" = "ERKLAERUNG.html" ]; then continue; fi
+# 1. Alle Projektdateien übernehmen: versionierte und neue, die nicht in .gitignore stehen.
+#    node_modules, dist, qa, .git und das Archiv selbst sind dadurch automatisch draußen.
+git ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' f; do
+  case "$f" in
+    "$ZIP"|"ERKLAERUNG.html"|"qa/package/"*) continue ;;
+  esac
+  [ -f "$f" ] || continue   # gelöschte, noch versionierte Dateien überspringen
   mkdir -p "$STAGE/$(dirname "$f")"
   cp "$f" "$STAGE/$f"
 done
 
-# 2. Erklärung und Bilder übernehmen (auch wenn sie noch nicht versioniert sind).
-cp ERKLAERUNG.md ERKLAERUNG.html "$STAGE/"
-mkdir -p "$STAGE/Bilder"
-cp Bilder/*.jpg "$STAGE/Bilder/"
-
-# 3. Die Einzeldatei liegt zusätzlich ganz oben im Paket.
+# 2. Die frisch erzeugte HTML-Erklärung und die Einzeldatei zusätzlich ganz oben ins Paket.
+cp ERKLAERUNG.html "$STAGE/"
 cp public/db-simulator-3d.html "$STAGE/DB-Simulator-3D.html"
 
-# 4. Rechte vereinheitlichen (für Windows, Linux und macOS).
+# 3. Rechte vereinheitlichen (für Windows, Linux und macOS).
 find "$STAGE" -type d -exec chmod 755 {} +
 find "$STAGE" -type f -exec chmod 644 {} +
 
-# 5. ZIP schreiben.
+# 4. ZIP schreiben.
 rm -f "$ZIP"
 ( cd "$STAGE/.." && zip -r -q -X "../../$ZIP" "$NAME" -x '*.DS_Store' )
 echo "Paket geschrieben: $ZIP ($(du -h "$ZIP" | cut -f1), $(find "$STAGE" -type f | wc -l) Dateien)"
+
+if git status --porcelain | grep -q .; then
+  echo "Hinweis: Das Paket enthält den aktuellen Arbeitsstand; es gibt noch nicht committete Änderungen."
+fi

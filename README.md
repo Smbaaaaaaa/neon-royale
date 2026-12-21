@@ -18,6 +18,7 @@ Die Fahrphysik liegt als eigenes Modul in `src/simulator/physics.js` (Masse, Zug
 Neigung aus demselben Höhenprofil wie die 3D-Trasse, Bremswege) und läuft mit `timeScale: 1`.
 Bedienung: `W` fahren, `S` bremsen, `T` Türen, `C` Kamera, `G` Freie Fahrt, `Esc` Pause.
 Prüfung der Weltbasis ohne Browser: `node scripts/check-world.mjs`.
+Bautest aller Bahnhofsabschnitte in Node: `node scripts/smoke-stations.mjs` (nach `npm install`).
 
 **Einzeldatei für den Browser:** `public/db-simulator-3d.html` (ca. 1,0 MB, alles inline) –
 gebaut mit `npm run build` oder `npm run build:single`, erreichbar unter `/db-simulator-3d.html`.
@@ -26,7 +27,7 @@ die Vorschau-URL, ein direkter `file://`-Doppelklick ist nicht automatisiert gep
 **Weitergabe an andere:** [ERKLAERUNG.md](ERKLAERUNG.md) (auch als [ERKLAERUNG.html](ERKLAERUNG.html))
 erklärt ohne Vorkenntnisse, was gebaut ist und was fehlt; die Screenshots liegen in `Bilder/`.
 Das komplette Paket (Einzeldatei, Quellcode, Erklärung, Bilder) baut `bash scripts/make-package.sh`
-→ `DB-Simulator-3D-Paket.zip`.
+→ `DB-Simulator-3D-Paket.zip` (nicht versioniert, steht in `.gitignore`).
 Stand, Grenzen und nächste Schritte: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
 Planung für das deutschlandweite Netz mit fünf Hauptkorridoren und zentraler
 Streckendatenbank: [docs/NETZPLANUNG.md](docs/NETZPLANUNG.md).

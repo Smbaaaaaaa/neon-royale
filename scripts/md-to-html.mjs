@@ -1,7 +1,9 @@
 // Wandelt die Erklärung (Markdown) in eine eigenständige, lesbare HTML-Seite um.
 // Aufruf: node scripts/md-to-html.mjs [quelle.md] [ziel.html]
-// Unterstützt: Überschriften, Absätze, Tabellen, Listen, Codeblöcke, Trennlinien,
-// fett, Code im Text, Links und Bilder. Keine externen Abhängigkeiten.
+// Unterstützt die Teilmenge von Markdown, die ERKLAERUNG.md braucht: Überschriften (1–4),
+// Absätze, Tabellen, einfache Listen, Codeblöcke, Trennlinien, fett, Code im Text, Links
+// und Bilder. Nicht unterstützt: verschachtelte Listen, Kursiv, Zitate mit mehreren Absätzen.
+// Keine externen Abhängigkeiten.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -112,7 +114,7 @@ body { margin:0 auto; max-width:980px; padding:36px 44px 72px; background:var(--
   font:17px/1.6 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; box-shadow:0 0 0 1px rgba(0,0,0,.06); }
 h1 { font-size:34px; line-height:1.2; margin:0 0 10px; letter-spacing:-.01em; }
 h1 + p { font-size:19px; color:var(--muted); margin:0 0 6px; }
-h1 + p + p, p:has(> strong:only-child) { color:var(--muted); }
+h1 + p + p { color:var(--muted); }
 h2 { font-size:25px; margin:44px 0 12px; padding-top:18px; border-top:4px solid var(--red); }
 h3 { font-size:20px; margin:30px 0 8px; }
 p { margin:10px 0; }

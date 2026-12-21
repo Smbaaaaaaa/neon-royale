@@ -746,9 +746,9 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
 ### Geprüft
 - `node scripts/check-world.mjs`: Exit-Code 0 („62 Bahnhöfe, 62 Bahnhofsstile … Alle
   Prüfungen bestanden“). `npm run build`: Exit-Code 0, Einzeldatei 1090 kB.
-- Neuer Node-Smoketest `qa/smoke-stations.mjs` (nicht versioniert, mit Canvas-Attrappe):
-  baut alle 463 Abschnitte mit Bahnhofsanteil über alle vier Strecken – 0 Fehler; Dreiecke
-  im Schnitt 62–91 Tausend pro Abschnitt, Maximum 161 Tausend.
+- Neuer Node-Smoketest `scripts/smoke-stations.mjs` (mit Canvas-Attrappe, Aufruf `node
+  scripts/smoke-stations.mjs`): baut alle 463 Abschnitte mit Bahnhofsanteil über alle vier
+  Strecken – 0 Fehler; Dreiecke im Schnitt 62–91 Tausend pro Abschnitt, Maximum 161 Tausend.
 - Entwicklungsbrowser (Software-WebGL, 1280×720), Seitenansicht vom linken Bahnsteig:
   Hamburg Hbf, Hamburg-Harburg, Lüneburg, Uelzen, Celle, Hannover Hbf, Göttingen,
   Kassel-Wilhelmshöhe, Fulda, Würzburg, Ingolstadt, Nürnberg, München Hbf (Halle),
@@ -830,8 +830,9 @@ gleichen comic-haften Stil wie der Rest der Welt. Umgesetzt ohne neue Abhängigk
 ## 14. Paket für die Weitergabe
 
 Für die Weitergabe an andere baut `bash scripts/make-package.sh` das Archiv
-`DB-Simulator-3D-Paket.zip` im Projektordner. Der Ordner im Archiv heißt `DB-Simulator-3D/` und
-enthält:
+`DB-Simulator-3D-Paket.zip` im Projektordner. Das Archiv steht in `.gitignore`, damit die
+3-MB-Datei nicht bei jedem Neu-Bau in die Versionsgeschichte wandert. Der Ordner im Archiv
+heißt `DB-Simulator-3D/` und enthält:
 
 - `DB-Simulator-3D.html`: die Einzeldatei (Kopie von `public/db-simulator-3d.html`), direkt
   im Browser spielbar.
@@ -839,19 +840,24 @@ enthält:
   Spiel ist, wie man es startet, was gebaut ist, was fehlt, was nicht geprüft ist, wie der
   Quellcode benutzt wird und eine Bilderübersicht. Die HTML-Fassung erzeugt
   `scripts/md-to-html.mjs` aus dem Markdown (ohne Abhängigkeiten, druckbar).
-- `Bilder/`: 14 Screenshots als JPEG (1280 × 720). `01-start.jpg` und
-  `02-ice3-berlin-spandau.jpg` sind Aufnahmen aus der Einzeldatei selbst; die übrigen stammen
-  aus den Sichtprüfungen der Durchgänge 02 und 03 (`qa/`, nicht im Paket).
-- alle versionierten Projektdateien (Quellcode, `docs/`, `scripts/`, `public/`, `supabase/`,
-  Konfiguration und der ältere Royale-Teil).
+- `Bilder/`: 14 Screenshots als JPEG (1280 × 720; Bild 13 und 14 wurden aus 992 × 659
+  vergrößert). `01-start.jpg` und `02-ice3-berlin.jpg` sind Aufnahmen aus der Einzeldatei
+  selbst (Startbildschirm; Fahrtbeginn in Berlin Hbf, nächster Halt Berlin-Spandau); die
+  übrigen stammen aus den Sichtprüfungen der Durchgänge 02 und 03 (`qa/`, nicht im Paket).
+- alle Projektdateien, die Git kennt oder die neu und nicht ignoriert sind (Quellcode,
+  `docs/`, `scripts/` inklusive `smoke-stations.mjs`, `public/`, `supabase/`, Konfiguration
+  und der ältere Royale-Teil). Das Skript übernimmt damit auch noch nicht committete Dateien
+  und weist am Ende darauf hin, wenn der Arbeitsstand nicht committet ist.
 
-Nicht im Paket: `node_modules`, `dist`, `qa` und `.git`. Die Dateirechte im Archiv sind auf
-755 für Ordner und 644 für Dateien gesetzt.
+Nicht im Paket: `node_modules`, `dist`, `qa`, `.git` und das Archiv selbst. Die Dateirechte
+im Archiv sind auf 755 für Ordner und 644 für Dateien gesetzt.
 
 Geprüft beim Bau des Pakets: `unzip -t` (Archiv heil), entpacktes Paket: `node
-scripts/check-world.mjs` Exit-Code 0, `npm ci` und `npm run build` erfolgreich, neu gebaute
-Einzeldatei identisch mit der mitgelieferten; Einzeldatei im Vorschau-Browser als alleinige
-Datei geladen (alle anderen Anfragen gesperrt): Startbildschirm und Fahrt „ICE 3 · Berlin →
-Köln“ liefen ohne JS-Fehler. Ein Aufruf per `file://` (Doppelklick) ist im Prüfbrowser durch
-den Administrator gesperrt und daher nicht automatisiert geprüft; die Einzeldatei enthält
-keine externen Verweise (nur das Favicon als `data:`-URL).
+scripts/check-world.mjs` Exit-Code 0, `node scripts/smoke-stations.mjs` 463 Abschnitte mit
+0 Fehlern, `npm ci` und `npm run build` erfolgreich, neu gebaute Einzeldatei identisch mit der
+mitgelieferten; Einzeldatei im Vorschau-Browser als alleinige Datei geladen (alle anderen
+Anfragen gesperrt): Startbildschirm mit 4 Zügen und 4 Strecken, Fahrt „ICE 3 · Berlin → Köln“
+gestartet, keine JavaScript-Fehler; `ERKLAERUNG.html` im Browser bei 1100 px und 390 px
+Breite ohne Überlauf, 14 Bilder geladen, 6 Tabellen. Ein Aufruf per `file://` (Doppelklick)
+ist im Prüfbrowser durch den Administrator gesperrt und daher nicht automatisiert geprüft;
+die Einzeldatei enthält keine externen Verweise (nur das Favicon als `data:`-URL).
