@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import { arcPoint, boxGeo, cylGeo, mergeAll } from '../geometry.js'
 
-export const CAR_COLORS = [
+const CAR_COLORS = [
   '#c9cdd1', '#2e3944', '#b23a30', '#3d5f86', '#ddd8cb', '#5c6b58',
   '#9b9ea2', '#e0b23c', '#7a3d2c', '#f0f2f3', '#496b7a', '#8e3d57',
 ]
@@ -51,12 +51,13 @@ function getGeos() {
   // ---------- Linienbus ----------
   {
     const p = []
-    p.push(boxGeo(10.4, 2.95, 2.5, { y: 1.88, c: '#ffffff' }))
-    p.push(boxGeo(9.6, 0.32, 2.36, { y: 0.42, c: '#e6e6e6' }))
-    p.push(boxGeo(9.7, 0.92, 2.54, { y: 2.42, c: '#2b3a46' })) // Fensterband
-    p.push(boxGeo(0.1, 1.25, 1.1, { x: 5.2, y: 2.15, c: '#28363f' })) // Frontscheibe
-    p.push(boxGeo(2.1, 0.14, 2.1, { x: -1.6, y: 3.4, c: '#d8d8d8' })) // Dachgerät
-    for (const sx of [-3.3, 3.4]) for (const sz of [-1.05, 1.05]) {
+    // Breite 2,36 m: passt auf die Stadtspur (±1,33 m) neben parkenden Fahrzeugen
+    p.push(boxGeo(10.4, 2.95, 2.36, { y: 1.88, c: '#ffffff' }))
+    p.push(boxGeo(9.6, 0.32, 2.24, { y: 0.42, c: '#e6e6e6' }))
+    p.push(boxGeo(9.7, 0.92, 2.4, { y: 2.42, c: '#2b3a46' })) // Fensterband
+    p.push(boxGeo(0.1, 1.25, 1.04, { x: 5.2, y: 2.15, c: '#28363f' })) // Frontscheibe
+    p.push(boxGeo(2.1, 0.14, 2.0, { x: -1.6, y: 3.4, c: '#d8d8d8' })) // Dachgerät
+    for (const sx of [-3.3, 3.4]) for (const sz of [-0.98, 0.98]) {
       p.push(cylGeo(0.5, 0.5, 0.3, 12, { rx: Math.PI / 2, x: sx, y: 0.5, z: sz, c: '#191c1f' }))
     }
     for (const sz of [-0.85, 0.85]) {
@@ -94,6 +95,8 @@ export function createTrafficMesh(group, M, kind, items, name) {
   mesh.castShadow = false // kleine Fahrzeuge: Schatten sparen
   mesh.receiveShadow = true
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  // Bewegte Fahrzeuge: Three.js berechnet die Hüllkugel nur einmal, deshalb hier abschalten.
+  if (items.some(it => it.mode !== 'static')) mesh.frustumCulled = false
   const c = new THREE.Color()
   for (let i = 0; i < items.length; i++) {
     c.set(items[i].color || CAR_COLORS[0])

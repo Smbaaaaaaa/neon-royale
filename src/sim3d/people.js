@@ -2,7 +2,7 @@
 // gehende Personen. Kleidung und Körper sind getrennte Instanz-Meshes: der Körper trägt
 // feste Farben (Haut, Haare, Hose), das weiße Oberteil bekommt die Instanzfarbe.
 import * as THREE from 'three'
-import { boxGeo, mergeAll, mulberry32, hash, clamp } from './geometry.js'
+import { boxGeo, mergeAll, mulberry32, clamp } from './geometry.js'
 import { hashCode } from './world/noise.js'
 
 const CLOTHES = [
@@ -89,7 +89,11 @@ function buildPeopleSet(group, M, geoKey, items, name, dynamic) {
   body.name = `people-${name}-body`; shirt.name = `people-${name}-shirt`
   body.castShadow = true; shirt.castShadow = true
   body.receiveShadow = false; shirt.receiveShadow = false
-  if (dynamic) { body.instanceMatrix.setUsage(THREE.DynamicDrawUsage); shirt.instanceMatrix.setUsage(THREE.DynamicDrawUsage) }
+  if (dynamic) {
+    // Gehende Personen bewegen sich laufend: Hüllkugel nicht veralten lassen.
+    body.frustumCulled = false; shirt.frustumCulled = false
+    body.instanceMatrix.setUsage(THREE.DynamicDrawUsage); shirt.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+  }
   const c = new THREE.Color()
   for (let i = 0; i < items.length; i++) {
     const it = items[i]
@@ -109,14 +113,14 @@ function buildPeopleSet(group, M, geoKey, items, name, dynamic) {
  * Reisende für den Bahnhofsteil in diesem Abschnitt anlegen.
  * zone: { st, pl } aus dem Streckenplan, chunk: { start, index, ... }.
  */
-export function addStationPeople(group, chunk, zone, kit, M) {
+export function addStationPeople(group, chunk, zone, M) {
   const st = zone.st, pl = zone.pl
   const rank = st.rank || 'bhf'
   const halt = rank === 'halt', metro = rank === 'metro', isHbf = rank === 'hbf'
-  const cs = chunk.start, pe = chunk.pose
+  const cs = chunk.start
   const off = st.sM - cs
   const Z = (ds) => -(ds + off)
-  const P = { y: 0.55, edge: 2.25, back: 8.75 }
+  const P = { y: 0.55 }
   const platStart = halt ? -10 : -18
   const platEnd = halt ? 160 : pl + 8
   const dsA = Math.max(platStart + 1.5, cs - st.sM - 1), dsB = Math.min(platEnd - 1.5, cs + 64 + 1 - st.sM)
@@ -131,11 +135,13 @@ export function addStationPeople(group, chunk, zone, kit, M) {
     const groups = Math.max(1, Math.round((dsB - dsA) * 0.05 * crowd))
     for (let g = 0; g < groups; g++) {
       const baseDs = dsA + 1 + rng() * Math.max(0.5, dsB - dsA - 2)
-      const baseX = 2.95 + rng() * 4.9
+      // Wartende stehen im freien Bahnsteigbereich vor Bänken, Vitrinen und Pflanzkübeln
+      // (der Streifen ab etwa 7 m gehört der Ausstattung und den Sitzplätzen).
+      const baseX = 2.95 + rng() * 3.9
       const members = 1 + (rng() < 0.42 ? 1 : 0) + (rng() < 0.14 ? 1 : 0)
       for (let k = 0; k < members; k++) {
         const ds = clamp(baseDs + (rng() - 0.5) * 1.3, dsA, dsB)
-        const x = side * clamp(baseX + (rng() - 0.5) * 0.75, 2.7, 8.2)
+        const x = side * clamp(baseX + (rng() - 0.5) * 0.75, 2.7, 6.9)
         const lookTrack = rng() < 0.7
         const yaw = (lookTrack ? (side > 0 ? Math.PI : 0) : (rng() < 0.5 ? Math.PI / 2 : -Math.PI / 2)) + (rng() - 0.5) * 0.7
         const it = { x, y: P.y, z: Z(ds), yaw, scale: 0.92 + rng() * 0.14, color: pickColor() }

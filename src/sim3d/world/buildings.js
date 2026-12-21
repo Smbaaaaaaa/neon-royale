@@ -723,12 +723,15 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
       solid.add(M.settlement, colorize(new THREE.CylinderGeometry(0.2, 0.32, 1.25, 10).translate(c.x, gy + 1.2, c.z), '#b3aea2'))
       solid.add(M.settlement, colorize(new THREE.CylinderGeometry(0.62, 0.24, 0.24, 12).translate(c.x, gy + 1.86, c.z), '#b3aea2'))
     }
-    // Bänke und Blumenbeete
+    // Bänke und Blumenbeete (Bänke entlang der d-Achse ausgerichtet, damit sie auch in Kurven passen)
     for (const [du, dd] of [[6.4, -3.6], [-3.8, 6.2]]) {
       const p = toLocal(sCell + du, dCell + dd), y = groundAt(sCell + du, dCell + dd)
-      solid.add(M.settlement, boxGeo(0.55, 0.1, 2.1, { x: p.x, y: y + 0.55, z: p.z, c: '#7a5b3c' }))
-      solid.add(M.settlement, boxGeo(0.1, 0.52, 2.1, { x: p.x - 0.26, y: y + 0.86, z: p.z, c: '#7a5b3c' }))
-      for (const dz of [-0.8, 0.8]) solid.add(M.settlement, boxGeo(0.5, 0.55, 0.08, { x: p.x, y: y + 0.28, z: p.z + dz, c: '#3a444a' }))
+      const q = toLocal(sCell + du, dCell + dd + 1)
+      const mB = new THREE.Matrix4().makeRotationY(Math.atan2(q.x - p.x, q.z - p.z)).setPosition(p.x, y, p.z)
+      const addB = (g) => solid.add(M.settlement, g.applyMatrix4(mB))
+      addB(boxGeo(0.55, 0.1, 2.1, { y: 0.55, c: '#7a5b3c' }))
+      addB(boxGeo(0.1, 0.52, 2.1, { x: -0.26, y: 0.86, c: '#7a5b3c' }))
+      for (const dz of [-0.8, 0.8]) addB(boxGeo(0.5, 0.55, 0.08, { y: 0.28, z: dz, c: '#3a444a' }))
     }
     for (const [du, dd, col] of [[-5.8, -5.2, '#b6513f'], [-6.6, 4.2, '#d7a43a'], [4.6, 5.9, '#8a4f7a']]) {
       const p = toLocal(sCell + du, dCell + dd), y = groundAt(sCell + du, dCell + dd)
@@ -785,11 +788,13 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
         if (rng() < 0.25) continue
         const lane = dir > 0 ? LANE : -LANE
         const { ys, yStep } = sampleRoadYs(cs + uMin, dLine + lane, cs + uMax, dLine + lane, 4)
-        const isVan = rng() < 0.2
-        ;(isVan ? traffic.van : traffic.car).push({
+        const r = rng()
+        const kind = r < 0.09 ? 'bus' : r < 0.27 ? 'van' : 'car'
+        ;traffic[kind].push({
           mode: 'length', kappa, cs, d: dLine, lane, uMin, uMax, dir,
-          speed: 6.2 + rng() * 3.0, phase: rng(), ys, yStep, scale: isVan ? 0.94 : 0.9 + rng() * 0.12,
-          color: isVan ? '#e6e3dc' : carColor(rng()),
+          speed: kind === 'bus' ? 5.4 + rng() * 1.6 : 6.2 + rng() * 3.0, phase: rng(), ys, yStep,
+          scale: kind === 'bus' ? 1 : kind === 'van' ? 0.94 : 0.9 + rng() * 0.12,
+          color: kind === 'bus' ? ['#e3b23c', '#cfd3d6', '#3b6f9c'][Math.floor(rng() * 3)] : kind === 'van' ? '#e6e3dc' : carColor(rng()),
         })
       }
     }
@@ -844,6 +849,9 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
     for (let i = i0; i <= i1; i++) {
       for (let j = -jMax; j <= jMax; j++) {
         const sCell = o.sC + i * CELL_S, dCell = o.dC + j * CELL_D
+        // Jede Zelle gehört genau einem Abschnitt [cs, cs + CH), sonst würden Straßen,
+        // Häuser und Fahrzeuge an Abschnittsgrenzen doppelt gebaut.
+        if (sCell < cs - 1e-6 || sCell >= cs + CH - 1e-6) continue
         const ex = (sCell - o.sC) / o.Rs, ey = (dCell - o.dC) / o.Rd
         const e = ex * ex + ey * ey
         const streetKind = isCityS ? streetCellType(i, j) : null
@@ -883,7 +891,7 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
         const rr = mulberry32((hash(o.seed * 3.7 + i * 12.9898 + j * 78.233) * 4294967296) | 0)
         const h0 = rr(), h1 = rr(), h2 = rr(), h3 = rr(), h4 = rr(), h5 = rr(), h6 = rr()
         const edgeFall = 1 - 0.45 * Math.pow(e, 1.5)
-        const dens = Math.min(0.97, (o.density ?? 0.6) * edgeFall * (isCityS ? (0.62 + 0.5 * (P.settleDensity ?? 0.5)) * 1.52 : 0.8))
+        const dens = Math.min(0.97, (o.density ?? 0.6) * edgeFall * (isCityS ? (0.62 + 0.5 * (P.settleDensity ?? 0.5)) * 1.9 : 0.8))
         if (g1 > (alpine ? 12 : 38) || gMax - gMin > (alpine ? 4.5 : 9)) continue
         // Kirche im Ortszentrum
         const isVillage = o.kind === 'village' || o.kind === 'hamlet'
@@ -965,6 +973,23 @@ export function addSettlementChunk(solid, M, ctx, P, seedBase) {
           const w = 24 + h6 * 10, dp = 10 + h1 * 3, h = 7.4 + h2 * 1.6
           addFoundation(solid, M, m, w, dp, gMin, gMax + 0.05)
           addSchool(solid, M, m, rr, { w, dp, h, wall: S.walls[Math.floor(h3 * S.walls.length)], roof: BLOCK_ROOFS[Math.floor(h4 * BLOCK_ROOFS.length)], trims: S.trim, det: detailOf })
+        } else if (isCity && e < 0.85 && (kind === 'row' || (kind === 'house' && e < 0.72)) && rr() < 0.84) {
+          // Doppelhäuser: zwei schmalere Reihenhäuser teilen sich die Zelle. Zusammen mit den
+          // Straßen- und Parkzellen behalten die Städte so ihre frühere Baudichte.
+          for (const off of [-5.05, 5.05]) {
+            const w2 = 8.2 + rr() * 1.5
+            const dp2 = kind === 'row' ? 8.4 + rr() * 2.2 : 7.4 + rr() * 2.8
+            const fl2 = kind === 'row' ? 2 + Math.floor(rr() * 2) : (rr() < 0.3 ? 2 : 1)
+            const h2b = 2.9 * fl2 + 0.45
+            const p2 = arcPoint(kappa, sCell + off - cs, dCell)
+            const m2 = new THREE.Matrix4().makeRotationY(yaw).setPosition(p2.x, gMax + 0.05, p2.z)
+            addFoundation(solid, M, m2, w2, dp2, gMin, gMax + 0.05)
+            addHouse(solid, M, m2, rr, {
+              w: w2, dp: dp2, h: h2b, floors: fl2,
+              wall: S.walls[Math.floor(rr() * S.walls.length)], roof: S.roofs[Math.floor(rr() * S.roofs.length)],
+              style: styleProf, trim: S.trim, det: detailOf,
+            })
+          }
         } else {
           const w = kind === 'row' ? 9 + h6 * 3 : 8.8 + h6 * 4.6
           const dp = kind === 'row' ? 8.5 + h1 * 2.2 : 7.4 + h1 * 3.4

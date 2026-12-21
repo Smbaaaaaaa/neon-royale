@@ -592,7 +592,6 @@ function addTrackside(group, solid, chunk, ctx, P) {
     pm.position.set(0.18, 3.86, 0.25).applyMatrix4(frame); pm.rotation.y = -h
     group.add(pm)
   }
-  void plan
 }
 
 // ---------- Detailstufen (LOD) ----------

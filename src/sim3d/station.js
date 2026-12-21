@@ -92,6 +92,8 @@ export function addStationChunk(group, chunk, zone, kit, M) {
   const off = st.sM - cs
   const Z = (ds) => -(ds + off)
   const inChunk = (ds, pad = 2) => { const s = st.sM + ds; return s > cs - pad && s < cs + CHUNK + pad }
+  // Punktbauteile (Laternen, Schilder, Bänke, Automaten …) gehören genau einem Abschnitt.
+  const owns = (ds) => { const s = st.sM + ds; return s >= cs && s < cs + CHUNK }
   const seg = (dsA, dsB, pad = 1) => {
     const a = Math.max(dsA, cs - pad - st.sM), b = Math.min(dsB, cs + CHUNK + pad - st.sM)
     if (b - a < 0.05) return null
@@ -146,7 +148,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     const k1 = Math.floor((Math.min(hallEnd, cs + CHUNK + 6 - st.sM)) / ARCH.bay)
     for (let k = k0; k <= k1; k++) {
       const ds = k * ARCH.bay
-      if (!inChunk(ds, 5)) continue
+      if (!owns(ds)) continue
       const zR = Z(ds)
       let prev = archPoint(0.04)
       for (let i = 1; i <= 12; i++) {
@@ -185,7 +187,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
       G(M.lampWarm, boxGeo(0.5, 0.035, len * 0.86, { x: 5.5, y: yTop - 0.13, z: zc }))
     }
     for (let ds = cStart + 12; ds < cEnd; ds += rank === 'hbf' ? 24 : 28) {
-      if (!inChunk(ds, 1)) continue
+      if (!owns(ds)) continue
       const z = Z(ds), yTop = rank === 'hbf' ? 4.65 : 4.35
       for (const cx of [3.0, 8.25]) S(M.shedSteel, boxGeo(0.24, yTop - P.y, 0.24, { x: cx, y: (yTop + P.y) / 2, z }))
       for (const cx of [3.0, 8.25]) S(M.stoneDark, boxGeo(0.46, 0.42, 0.46, { x: cx, y: P.y + 0.21, z }))
@@ -193,7 +195,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     // Kleiner Unterstand auf dem linken Bahnsteig
     const shA = rank === 'hbf' ? 120 : 70
     for (let ds = shA; ds < cEnd - 30; ds += 96) {
-      if (!inChunk(ds + 7, 1)) continue
+      if (!owns(ds + 7)) continue
       const z = Z(ds + 7)
       S(M.shedSteel, boxGeo(4.6, 0.16, 14, { x: -5.6, y: 3.2, z }))
       G(M.shedGlass, boxGeo(4.8, 0.06, 14.2, { x: -5.6, y: 3.32, z }))
@@ -202,7 +204,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     }
   } else {
     // Haltepunkt: kleiner Glasunterstand
-    if (inChunk(58, 8)) {
+    if (owns(60)) {
       const z = Z(60)
       S(M.shedSteel, boxGeo(3.6, 0.16, 11, { x: 6.15, y: 3.15, z }))
       G(M.shedGlass, boxGeo(3.8, 0.06, 11.2, { x: 6.15, y: 3.26, z }))
@@ -321,7 +323,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     const step = metro ? 84 : 96
     const y = metro ? 5.1 : (rank === 'hbf' ? 3.95 : 3.7)
     for (let ds = 4; ds < pl - 6; ds += step) {
-      if (!inChunk(ds, 2.2)) continue
+      if (!owns(ds)) continue
       const z = Z(ds), x = 5.35
       S(M.stationRoof, boxGeo(3.32, 0.8, 0.11, { x, y, z }))
       for (const dx of [-1.25, 1.25]) {
@@ -336,7 +338,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
   {
     const list = halt ? [38] : metro ? [26, Math.round(pl * 0.48), Math.round(pl * 0.82)] : [24, Math.round(pl * 0.58)]
     for (const ds of list) {
-      if (!inChunk(ds, 2.4)) continue
+      if (!owns(ds)) continue
       const z = Z(ds)
       if (halt) {
         S(M.signPost, boxGeo(0.09, 2.6, 0.09, { x: 3.75, y: P.y + 1.3, z }))
@@ -356,7 +358,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
   {
     const list = halt ? [52] : metro ? [8, 104, 200, 296, 392] : [10, Math.round(pl * 0.5)]
     for (const ds of list) {
-      if (ds > platEnd - 8 || !inChunk(ds, 2)) continue
+      if (ds > platEnd - 8 || !owns(ds)) continue
       const z = Z(ds), x = halt ? 4.3 : (metro ? 4.85 : 4.5), y = halt ? 3.05 : (metro ? 5.25 : 4.05)
       if (halt) {
         S(M.signPost, boxGeo(0.08, 2.75, 0.08, { x, y: P.y + 1.35, z }))
@@ -375,7 +377,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
   {
     const step = halt ? 62 : metro ? 92 : 84
     for (const ds of halt ? [16, 118] : [Math.round(platStart + 12), Math.round(platEnd - 14)]) {
-      if (!inChunk(ds, 1.8)) continue
+      if (!owns(ds)) continue
       for (const side of [1, -1]) {
         const x = side * 3.55, z = Z(ds), y = 3.12, w = 2.3, h = 0.7
         S(M.signPost, boxGeo(0.09, 2.85, 0.09, { x: x + 0.05, y: P.y + 1.42, z }))
@@ -385,7 +387,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     }
     if (!halt) {
       for (let ds = Math.round(platStart + 12 + step / 2); ds < platEnd - 12; ds += step) {
-        if (!inChunk(ds, 1.8)) continue
+        if (!owns(ds)) continue
         const z = Z(ds)
         S(M.signPost, boxGeo(0.09, 2.85, 0.09, { x: 3.6, y: P.y + 1.42, z }))
         S(M.stationRoof, boxGeo(0.09, 0.78, 2.38, { x: 3.55, y: 3.12, z }))
@@ -399,7 +401,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     const benchStep = halt ? 999 : metro ? 42 : 56
     const benchEnd = halt ? 999 : (metro ? hallEnd - 6 : (rank === 'hbf' ? hallEnd - 10 : platEnd - 14))
     for (let ds = metro ? 10 : 16; ds < benchEnd; ds += benchStep) {
-      if (!inChunk(ds, 2.2)) continue
+      if (!owns(ds)) continue
       const z = Z(ds), top = P.y, x = 7.35
       S(M.benchWood, boxGeo(0.52, 0.075, 2.25, { x, y: top + 0.47, z }))
       S(M.benchWood, boxGeo(0.08, 0.5, 2.25, { x: x + 0.31, y: top + 0.75, z, rz: -0.1 }))
@@ -411,7 +413,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
       if (metro || rank === 'hbf') {
         // Bank auf dem linken Bahnsteig (versetzt)
         const ds2 = ds + benchStep / 2
-        if (ds2 < benchEnd && inChunk(ds2, 2.2)) {
+        if (ds2 < benchEnd && owns(ds2)) {
           const z2 = Z(ds2), x2 = -7.35
           S(M.benchWood, boxGeo(0.52, 0.075, 2.25, { x: x2, y: top + 0.47, z: z2 }))
           S(M.benchWood, boxGeo(0.08, 0.5, 2.25, { x: x2 - 0.31, y: top + 0.75, z: z2, rz: 0.1 }))
@@ -422,7 +424,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     if (halt) {
       // Laternen am Haltepunkt
       for (const ds of [10, 44, 82, 112, 148]) {
-        if (!inChunk(ds, 1)) continue
+        if (!owns(ds)) continue
         const z = Z(ds)
         for (const side of [1, -1]) {
           const x = side * 4.9
@@ -441,7 +443,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     for (const ds of machineDs) {
       for (const side of (metro || rank === 'hbf') ? [1, -1] : [1]) {
         const mds = side > 0 ? ds : ds + 22
-        if (mds > platEnd - 8 || !inChunk(mds, 3)) continue
+        if (mds > platEnd - 8 || !owns(mds)) continue
         const z = Z(mds), x = side * 8.05, y = P.y
         S(M.concreteDark, boxGeo(1.02, 0.12, 0.62, { x, y: y + 0.06, z }))
         S(M.ticketMachine, boxGeo(0.92, 1.92, 0.5, { x, y: y + 1.08, z }))
@@ -458,7 +460,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     for (const ds of posterDs) {
       for (const side of [1, -1]) {
         const pds = ds + (side < 0 ? 14 : 0)
-        if (pds > platEnd - 8 || !inChunk(pds, 3)) continue
+        if (pds > platEnd - 8 || !owns(pds)) continue
         const z = Z(pds), x = side * 8.3, y = P.y
         for (const dz of [-0.72, 0.72]) S(M.shedSteel, boxGeo(0.1, 2.5, 0.1, { x, y: y + 1.25, z: z + dz }))
         S(M.shedSteel, boxGeo(0.14, 2.2, 1.72, { x, y: y + 1.35, z }))
@@ -475,7 +477,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     for (const ds of planterDs) {
       for (const side of [1, -1]) {
         const pds = ds + (side < 0 ? 16 : 0)
-        if (pds > platEnd - 10 || !inChunk(pds, 2.5)) continue
+        if (pds > platEnd - 10 || !owns(pds)) continue
         const z = Z(pds), x = side * 7.95, y = P.y
         S(M.concreteDark, boxGeo(0.85, 0.52, 1.9, { x, y: y + 0.26, z }))
         S(M.settlement, boxGeo(0.72, 0.5, 1.76, { x, y: y + 0.72, z, c: '#4f7445' }))
@@ -485,19 +487,22 @@ export function addStationChunk(group, chunk, zone, kit, M) {
     }
   }
   // Große Fassadenuhr am Hauptbahnhof mit Bogenhalle
-  if (metro && inChunk(titleDs, 6)) {
+  if (metro && owns(titleDs)) {
     const zc = Z(titleDs), yr = 12.24, xf = facadeX - 0.3
     const disc = new THREE.CylinderGeometry(0.56, 0.56, 0.16, 24).rotateZ(Math.PI / 2).translate(xf, yr, zc)
     S(M.stationRoof, disc)
     G(kit.mats.clock, new THREE.CircleGeometry(0.48, 24).rotateY(-Math.PI / 2).translate(xf - 0.09, yr, zc))
   }
-  // Fahrradständer am Bahnsteigkopf (Metro- und große Bahnhöfe, beide Seiten)
-  if (!halt && (metro || rank === 'hbf') && inChunk(-13, 5)) {
+  // Fahrradständer am Bahnsteigende (Metro- und große Bahnhöfe, beide Seiten)
+  if (!halt && (metro || rank === 'hbf')) {
     const yb = P.y
     for (const side of [1, -1]) {
       const x = side * 7.95, dx = -side * 0.5
+      const ds0 = platEnd - 26 + (side < 0 ? 8 : 0)
       for (let k = 0; k < 5; k++) {
-        const z = Z(-15.5 + k * 1.15)
+        const rd = ds0 + k * 1.15
+        if (rd > platEnd - 8 || !owns(rd)) continue
+        const z = Z(rd)
         S(M.benchMetal, rodGeo([x, yb, z], [x, yb + 0.82, z], 0.035, 5))
         S(M.benchMetal, rodGeo([x, yb + 0.82, z], [x + dx, yb + 0.82, z], 0.035, 5))
         S(M.benchMetal, rodGeo([x + dx, yb + 0.82, z], [x + dx, yb, z], 0.035, 5))
@@ -506,7 +511,7 @@ export function addStationChunk(group, chunk, zone, kit, M) {
   }
 
   // ---------- Reisende auf den Bahnsteigen ----------
-  addStationPeople(group, chunk, zone, kit, M)
+  addStationPeople(group, chunk, zone, M)
 
   solid.flush(group, { cast: true, receive: true, prefix: 'station' })
   glass.flush(group, { cast: false, receive: false, prefix: 'station-detail' })

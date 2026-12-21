@@ -8,9 +8,9 @@ export const CELL_D = 19
 export const STREET_PERIOD = 3
 export const ROAD_HALF = 4.4 // halbe Fahrbahnbreite (8,8 m Straße)
 export const WALK_W = 2.4 // Bürgersteigbreite
-export const PARK_PERIOD = 6
+const PARK_PERIOD = 6
 
-export const mod = (n, m) => ((n % m) + m) % m
+const mod = (n, m) => ((n % m) + m) % m
 export function isCrossLine(i) { return mod(i, STREET_PERIOD) === 0 }
 export function isLengthLine(j) { return mod(j, STREET_PERIOD) === 0 }
 

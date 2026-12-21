@@ -454,9 +454,11 @@ Grafikstil blieb unverändert; geprüft wurde wieder mit `node scripts/check-wor
   und Straßenbäumen ausgelegt.
 - Jede vierte Blockecke ist in Großstädten ein kleiner Park mit Platz, Brunnen (Wasser-Shader),
   Bänken, Blumenbeeten und Bäumen.
-- Städte kompensieren die Fläche der Straßen- und Parkzellen mit höherer Baudichte, damit sie
-  nicht dünner wirken als vorher. Wahrzeichen-Freihaltungen wurden vergrößert (Skyline
-  132 × 104 m, übrige 58 × 52 m), damit Straßen nicht in Sockel oder Fundamente laufen.
+- Städte kompensieren die Fläche der Straßen- und Parkzellen mit höherer Baudichte und
+  Doppelhäusern (zwei schmalere Reihenhäuser je Zelle), damit sie nicht dünner wirken als
+  vorher. Jede Zelle gehört genau einem Abschnitt, damit an Abschnittsgrenzen nichts doppelt
+  gebaut wird. Wahrzeichen-Freihaltungen wurden vergrößert (Skyline 132 × 104 m, übrige
+  58 × 52 m), damit Straßen nicht in Sockel oder Fundamente laufen.
 - Stadtteile: München-Altstadt (mehr Wohnblöcke, weniger Türme/Hallen), Berliner Außenring
   als Plattenbau mit durchgehenden Fensterbändern und 4–6 Geschossen, Frankfurter
   Bahnhofsviertel (mehr Blöcke), Hamburger Kontorhäuser (mehr Hallen).
@@ -467,7 +469,9 @@ Grafikstil blieb unverändert; geprüft wurde wieder mit `node scripts/check-wor
 - Geparkte Fahrzeuge am Fahrbahnrand und fahrende Fahrzeuge auf Quer- und Längsstraßen
   (Rechtsverkehr, Spur ±1,33 m, Parkbuchten ±3,4 m, Geschwindigkeit 6–10 m/s, Höhen aus
   der Geländetabelle) sowie drei Fahrzeuge je Straßenüberführung (Fahrt über Deck und Rampen).
-  Fahrzeuge einer Überführung gehören nur noch zum Abschnitt ihrer Mitte.
+  Fahrzeuge einer Überführung gehören nur noch zum Abschnitt ihrer Mitte. Busse fahren
+  vereinzelt auf Längsstraßen; bewegte Fahrzeug-Meshes sind vom Frustum-Culling ausgenommen,
+  weil ihre Hüllkugel sonst veraltet.
 - Bewegung wird nur in nahen Abschnitten (Detailstufe 0) aktualisiert.
 
 ### Reisende (`src/sim3d/people.js`, `station.js`)
@@ -477,8 +481,9 @@ Grafikstil blieb unverändert; geprüft wurde wieder mit `node scripts/check-wor
   damit die Kleidung je Person gefärbt werden kann.
 - Neue Bahnhofsausstattung: Fahrkartenautomaten (Bildschirm, Bedienfeld, Leuchte),
   Info-Vitrinen mit Reiseplakat, Pflanzkübel mit Strauch und Blüten, Fahrradständer am
-  Bahnsteigkopf (Metro- und große Bahnhöfe) sowie eine große Fassadenuhr am Hauptbahnhof
-  mit Bogenhalle.
+  Bahnsteigende (Metro- und große Bahnhöfe) sowie eine große Fassadenuhr am Hauptbahnhof
+  mit Bogenhalle. Bahnhofs-Punktbauteile (Laternen, Schilder, Bänke, Automaten …) gehören
+  genau einem Abschnitt; Wartende stehen im freien Bahnsteigbereich vor der Möblierung.
 
 ### Brücken, Überführungen, Oberleitung, Signale (`structures.js`, `geo.js`, `chunks.js`)
 - Brückenart richtet sich nach der Flussbreite: Bogenbrücke ab 44 m (Rippen, Hänger,
@@ -494,7 +499,7 @@ Grafikstil blieb unverändert; geprüft wurde wieder mit `node scripts/check-wor
 
 ### Detailstufen (`chunks.js`, `WorldStreamer.js`)
 - Nahe Abschnitte (bis 2 Abschnitte Abstand) zeigen alle Kleinteile (Fensterdetails,
-  Regenrohre, Balkongeländer, Schildmasten, Schienenklammern, Baumstämme, Büsche, Reisende,
+  Regenrohre, Balkongeländer, Schienenklammern, Baumstämme, Büsche, Straßenbäume, Reisende,
   Fahrzeuge) und die vollen Baumkronen. Ferne Abschnitte blenden diese Details aus und
   tauschen Laub-, Pappel- und Nadelkronengeometrien gegen stark vereinfachte Low-Poly-Kronen.
 - Fahrzeuge und gehende Personen werden nur in nahen Abschnitten bewegt; Signale werden in
@@ -510,16 +515,21 @@ Grafikstil blieb unverändert; geprüft wurde wieder mit `node scripts/check-wor
 - Berlin–Köln mit ICE 3: Berlin Hbf mit Bogenhalle und Fahrgästen, Stadtansicht mit Straßen,
   Fahrzeugen und Blöcken im Außenring.
 - Frankfurt–München mit ICE Spezial: Fahrzeug am Bahnsteig in Außen- und Verfolgeransicht.
-- Messwerte in diesen Szenen: 17–21 geladene Abschnitte, 108–422 Draw Calls, rund 0,2–0,8 Mio.
-  Dreiecke, 274–706 Geometrien; in Frankfurt 904 Fahrzeug-Instanzen in 19 Abschnitten, davon
-  253 fahrend, 20 gehende Personen und 62 Reisenden-Meshes. Detailstufen geprüft: nahe
-  Abschnitte 6/6 Details sichtbar und volle Kronen, ferne 0/6 Details und Low-Poly-Kronen.
-  Signale wechselten an drei Zugpositionen die Stellung (grün → rot), `windTime`/`waterTime`
-  liefen in zwei Wasseraufnahmen weiter (98,0 → 102,75). Keine JS-Fehler in der Konsole.
+- Messwerte in diesen Szenen: 17–21 geladene Abschnitte, 108–470 Draw Calls, rund 0,2–0,8 Mio.
+  Dreiecke, 274–706 Geometrien. In Frankfurt (21 Abschnitte) 1043 Fahrzeug-Instanzen
+  (852 Pkw, 178 Transporter, 13 Busse), davon 316 fahrend, 34 gehende Personen und 46
+  statische Reisenden-Meshes; keine doppelt gebauten Fahrzeuge an Abschnittsgrenzen,
+  bewegte Fahrzeug- und Personen-Meshes ohne veraltetes Frustum-Culling. Detailstufen
+  geprüft: nahe Abschnitte 6/6 Details sichtbar und volle Kronen, ferne 0/6 Details und
+  Low-Poly-Kronen. Signale wechselten an drei Zugpositionen die Stellung (grün → rot),
+  `windTime`/`waterTime` liefen in zwei Wasseraufnahmen weiter (98,0 → 102,75). Keine
+  JS-Fehler in der Konsole. Nach dem Audit nachgeprüft: Straßenbild Frankfurt mit
+  Doppelhäusern, Bussen und parkenden Fahrzeugen sowie Bahnsteigansicht Frankfurt.
 - **Teilweise / nicht geprüft:** Laufruhe und Bildrate auf echter GPU nicht gemessen
   (Software-Renderer griff wie zuvor auf Qualitätsstufe 0,5 zurück); Wellen- und Windbewegung
   nur im Standbildvergleich geprüft, nicht im Bewegtbild; gehende Personen haben keine
-  Beinanimation (nur Wippen); Passagiere gibt es nur auf Bahnsteigen, nicht auf Vorplätzen.
+  Beinanimation (nur Wippen); Passagiere gibt es nur auf Bahnsteigen, nicht auf Vorplätzen;
+  Fahrradständer und Fassadenuhr wurden nicht einzeln im Bild angesehen.
 - **Weiter offen (nicht Teil dieses Durchgangs):** weitere Korridore (M6), Umstiege/Umleitungen,
   Open-Data-Anbindung, Detailstufen für einzelne Gebäudeteile (bisher nur Abschnittsstufe),
   Fahrzeuge auf Landstraßen und innerörtliche Nebenstraßen.
